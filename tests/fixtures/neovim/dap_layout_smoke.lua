@@ -228,31 +228,51 @@ if snacks_ok then
   editor = vim.api.nvim_get_current_win()
   tree.open()
   vim.api.nvim_set_current_win(editor)
-  ui.open()
-  local float_scopes, float_repl
+  ui.open({ reset = true })
+  local term_scopes, term_repl
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local ft = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
-    if ft == "dapui_scopes" then float_scopes = win end
-    if ft == "dap-repl" then float_repl = win end
+    if ft == "dapui_scopes" then term_scopes = win end
+    if ft == "dap-repl" then term_repl = win end
   end
-  local tw, sw, rh = vim.api.nvim_win_get_width(tree.winid()), vim.api.nvim_win_get_width(float_scopes), vim.api.nvim_win_get_height(float_repl)
-  toggle_terminal()
-  vim.wait(50)
-  local term_win = vim.api.nvim_get_current_win()
-  local term_buf = vim.api.nvim_get_current_buf()
-  assert(vim.api.nvim_win_get_config(term_win).relative ~= "", "<leader>tt must open a floating window")
-  assert(vim.bo[term_buf].filetype == "snacks_terminal", "<leader>tt did not open a snacks terminal")
-  assert(vim.api.nvim_win_get_width(tree.winid()) == tw and vim.api.nvim_win_get_width(float_scopes) == sw and vim.api.nvim_win_get_height(float_repl) == rh,
-    "floating terminal altered tree or debug panel dimensions")
-  vim.cmd.stopinsert()
-  toggle_terminal()
-  vim.wait(50)
-  assert(not vim.api.nvim_win_is_valid(term_win), "<leader>tt did not hide the floating terminal")
-  toggle_terminal()
-  vim.wait(50)
-  assert(vim.api.nvim_get_current_buf() == term_buf, "<leader>tt did not reuse the existing terminal buffer")
-  vim.cmd.stopinsert()
-  vim.api.nvim_buf_delete(term_buf, { force = true })
+  local tw, sw, rh = vim.api.nvim_win_get_width(tree.winid()), vim.api.nvim_win_get_width(term_scopes), vim.api.nvim_win_get_height(term_repl)
+  local function assert_panel_dims(context)
+    assert(vim.api.nvim_win_get_width(tree.winid()) == tw
+      and vim.api.nvim_win_get_width(term_scopes) == sw
+      and vim.api.nvim_win_get_height(term_repl) == rh,
+      context .. " altered tree or debug panel dimensions")
+  end
+  local term_buf
+  local ok, err = pcall(function()
+    toggle_terminal()
+    vim.wait(50)
+    settle_tree()
+    local term_win = vim.api.nvim_get_current_win()
+    term_buf = vim.api.nvim_get_current_buf()
+    assert(vim.api.nvim_win_get_config(term_win).relative == "", "<leader>tt must open a bottom split window")
+    assert(vim.bo[term_buf].filetype == "snacks_terminal", "<leader>tt did not open a snacks terminal")
+    assert_panel_dims("opening bottom terminal")
+    vim.cmd.stopinsert()
+    toggle_terminal()
+    vim.wait(50)
+    settle_tree()
+    assert(not vim.api.nvim_win_is_valid(term_win), "<leader>tt did not hide the bottom terminal")
+    assert_panel_dims("hiding bottom terminal")
+    toggle_terminal()
+    vim.wait(50)
+    settle_tree()
+    assert(vim.api.nvim_get_current_buf() == term_buf, "<leader>tt did not reuse the existing terminal buffer")
+    assert_panel_dims("reopening bottom terminal")
+    vim.cmd.stopinsert()
+    vim.cmd.quit()
+    vim.wait(50)
+    settle_tree()
+    assert_panel_dims("closing bottom terminal with :q")
+  end)
+  if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
+    vim.api.nvim_buf_delete(term_buf, { force = true })
+  end
+  if not ok then error(err, 0) end
   require("config.dap").toggle_ui()
   tree.close()
 end
