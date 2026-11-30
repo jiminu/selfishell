@@ -1,6 +1,7 @@
 vim.g.mapleader = " "
 require("config.options")
 require("config.keymaps")
+require("config.autocmds")
 
 local function plugin_spec(module, repository)
   for _, spec in ipairs(require(module)) do
@@ -95,5 +96,124 @@ resize("hjkl")
 assert(vim.api.nvim_win_get_width(0) == width and vim.api.nvim_win_get_height(0) == height,
   "resizing a single window changed its dimensions")
 assert(vim.o.cmdheight == cmdheight, "resizing changed the command-line height")
+
+local snacks = assert(plugin_spec("plugins.ui", "folke/snacks.nvim"), "snacks spec is missing")
+for _, lhs in ipairs({ "<leader>fw", "<leader>fk", "<leader>fc", "<leader>fo", "<leader>fu", "<leader>tt" }) do
+  assert(plugin_key("plugins.ui", "folke/snacks.nvim", lhs), "missing snacks keymap: " .. lhs)
+end
+for _, lhs in ipairs({ "]r", "[r" }) do
+  assert(not plugin_key("plugins.ui", "folke/snacks.nvim", lhs), "reference jump must stay buffer-local: " .. lhs)
+end
+assert(snacks.opts.words and snacks.opts.words.enabled == true, "snacks.words is not enabled")
+assert(vim.deep_equal(snacks.opts.words.modes, { "n" }), "snacks.words must run in Normal mode only")
+local code_buf = vim.api.nvim_create_buf(false, false)
+assert(snacks.opts.words.filter(code_buf), "snacks.words filter disabled normal buffer")
+vim.bo[code_buf].filetype = "bigfile"
+assert(not snacks.opts.words.filter(code_buf), "snacks.words filter allowed bigfile")
+vim.api.nvim_buf_delete(code_buf, { force = true })
+
+local lualine = assert(plugin_spec("plugins.ui", "nvim-lualine/lualine.nvim"), "lualine spec is missing")
+local found_filename = false
+for _, component in ipairs(lualine.opts.sections.lualine_c) do
+  if type(component) == "table" and component[1] == "filename" then
+    assert(component.path == 1, "lualine filename path must be 1, got " .. tostring(component.path))
+    assert(component.shorting_target == 0, "lualine shorting_target must be 0 to keep UTF-8 paths intact")
+    found_filename = true
+  end
+end
+assert(found_filename, "lualine filename component missing")
+
+assert(vim.fn.maparg("[e", "n") ~= "", "missing [e error jump")
+assert(vim.fn.maparg("]e", "n") ~= "", "missing ]e error jump")
+
+-- Line movement in Normal and Visual modes: preserve indent, selection, and typeahead.
+local move_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(move_buf)
+vim.api.nvim_buf_set_lines(move_buf, 0, -1, false, { "  one", "  two", "  three", "  four" })
+vim.api.nvim_win_set_cursor(0, { 2, 3 })
+vim.api.nvim_feedkeys(vim.keycode("<A-j>"), "xt", false)
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(move_buf, 0, -1, false), { "  one", "  three", "  two", "  four" }), "Alt-j failed")
+assert(vim.api.nvim_win_get_cursor(0)[2] == 3, "Alt-j did not preserve column")
+vim.api.nvim_feedkeys(vim.keycode("5<A-j>"), "xt", false)
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(move_buf, 0, -1, false), { "  one", "  three", "  four", "  two" }), "Alt-j boundary failed")
+vim.api.nvim_feedkeys(vim.keycode("10<A-k>"), "xt", false)
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(move_buf, 0, -1, false), { "  two", "  one", "  three", "  four" }), "Alt-k boundary failed")
+vim.api.nvim_feedkeys(vim.keycode("<A-k>"), "xt", false)
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(move_buf, 0, -1, false), { "  two", "  one", "  three", "  four" }), "Alt-k at first line changed buffer")
+
+-- Queued keys after Visual <A-j> must operate on the moved selection, not ahead of it.
+vim.api.nvim_buf_set_lines(move_buf, 0, -1, false, { "alpha", "bravo", "charlie", "delta" })
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+vim.api.nvim_feedkeys(vim.keycode("Vj<A-j>x"), "xt", false)
+assert(vim.deep_equal(vim.api.nvim_buf_get_lines(move_buf, 0, -1, false), { "alpha", "delta" }), "queued key after Visual Alt-j acted on wrong lines")
+
+-- Charwise and reverse blockwise Visual selections preserve columns, direction, and mode.
+vim.api.nvim_buf_set_lines(move_buf, 0, -1, false, { "  1234", "  abcd", "  wxyz", "  5678" })
+vim.api.nvim_win_set_cursor(0, { 2, 2 })
+vim.api.nvim_feedkeys(vim.keycode("vjll<A-j>"), "xt", false)
+assert(vim.api.nvim_get_mode().mode == "v", "charwise visual mode lost")
+assert(vim.fn.line("v") == 3 and vim.fn.col("v") == 3 and vim.fn.line(".") == 4 and vim.fn.col(".") == 5,
+  "charwise visual endpoints shifted")
+vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "xt", false)
+
+vim.api.nvim_win_set_cursor(0, { 3, 4 })
+vim.api.nvim_feedkeys(vim.keycode("<C-v>khh<A-k>"), "xt", false)
+assert(vim.api.nvim_get_mode().mode == "\22", "blockwise visual mode lost")
+assert(vim.fn.line("v") == 2 and vim.fn.col("v") == 5 and vim.fn.line(".") == 1 and vim.fn.col(".") == 3,
+  "reverse blockwise visual endpoints shifted")
+vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "xt", false)
+
+-- q closes help and quickfix buffers without affecting ordinary buffers.
+for _, ft in ipairs({ "help", "qf" }) do
+  local aux = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_set_current_buf(aux)
+  vim.bo[aux].filetype = ft
+  assert(vim.fn.maparg("q", "n", false, true).buffer == 1, "missing q close mapping for " .. ft)
+end
+
+-- LspAttach adds capability-gated F2, grr/gri/grt, <leader>uh, and ]r/[r mappings.
+local orig_get_client = vim.lsp.get_client_by_id
+local lsp_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(lsp_buf)
+local supported = {
+  ["textDocument/rename"] = true,
+  ["textDocument/references"] = true,
+  ["textDocument/implementation"] = true,
+  ["textDocument/typeDefinition"] = true,
+  ["textDocument/inlayHint"] = true,
+  ["textDocument/documentHighlight"] = true,
+}
+local seen_bufnrs = {}
+vim.lsp.get_client_by_id = function()
+  return {
+    supports_method = function(_, method, bufnr)
+      seen_bufnrs[#seen_bufnrs + 1] = bufnr
+      return supported[method] == true
+    end,
+  }
+end
+vim.api.nvim_exec_autocmds("LspAttach", {
+  group = "UserLspKeymaps",
+  buffer = lsp_buf,
+  data = { client_id = 1 },
+})
+for _, bufnr in ipairs(seen_bufnrs) do
+  assert(bufnr == lsp_buf, "supports_method did not receive args.buf")
+end
+for _, lhs in ipairs({ "<F2>", "grr", "gri", "grt", "<Space>uh", "]r", "[r" }) do
+  assert(vim.fn.maparg(lhs, "n", false, true).buffer == 1, "missing LspAttach mapping: " .. lhs)
+end
+local unsupported_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(unsupported_buf)
+supported = {}
+vim.api.nvim_exec_autocmds("LspAttach", {
+  group = "UserLspKeymaps",
+  buffer = unsupported_buf,
+  data = { client_id = 2 },
+})
+for _, lhs in ipairs({ "<F2>", "grr", "gri", "grt", "<Space>uh", "]r", "[r" }) do
+  assert(vim.fn.maparg(lhs, "n", false, true).buffer ~= 1, "unexpected mapping for unsupported method: " .. lhs)
+end
+vim.lsp.get_client_by_id = orig_get_client
 
 print("editor workflows: OK")

@@ -1,10 +1,16 @@
 if vim.env.SELFISHELL_TEST_NVIM_PLUGIN_ROOT then
-  for _, name in ipairs({ "nvim-tree.lua", "nvim-dap", "nvim-dap-ui", "nvim-nio" }) do
-    vim.opt.rtp:append(vim.env.SELFISHELL_TEST_NVIM_PLUGIN_ROOT .. "/" .. name)
+  for _, name in ipairs({ "nvim-tree.lua", "nvim-dap", "nvim-dap-ui", "nvim-nio", "snacks.nvim" }) do
+    local dir = vim.env.SELFISHELL_TEST_NVIM_PLUGIN_ROOT .. "/" .. name
+    if vim.fn.isdirectory(dir) == 1 then
+      vim.opt.rtp:append(dir)
+    end
   end
   require("config.options")
   for _, spec in ipairs(require("plugins.ui")) do
     if spec[1] == "nvim-tree/nvim-tree.lua" then spec.config(nil, spec.opts) end
+    if spec[1] == "folke/snacks.nvim" and package.searchpath("snacks", package.path) then
+      spec.config(nil, spec.opts)
+    end
   end
   vim.cmd("runtime plugin/nvim-tree.lua")
   for _, spec in ipairs(require("plugins.dap")) do
@@ -206,4 +212,49 @@ close_session(session)
 assert(vim.bo.buftype == "" and vim.bo.filetype == "", "missing source did not leave an empty editor")
 assert(vim.wo.number and vim.wo.relativenumber and vim.wo.winhighlight == "",
   "empty editor inherited debug panel options")
+
+local toggle_terminal
+for _, spec in ipairs(require("plugins.ui")) do
+  if spec[1] == "folke/snacks.nvim" then
+    for _, key in ipairs(spec.keys or {}) do
+      if key[1] == "<leader>tt" then toggle_terminal = key[2] end
+    end
+  end
+end
+assert(type(toggle_terminal) == "function", "missing <leader>tt toggle function")
+
+local snacks_ok = pcall(require, "snacks")
+if snacks_ok then
+  editor = vim.api.nvim_get_current_win()
+  tree.open()
+  vim.api.nvim_set_current_win(editor)
+  ui.open()
+  local float_scopes, float_repl
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local ft = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
+    if ft == "dapui_scopes" then float_scopes = win end
+    if ft == "dap-repl" then float_repl = win end
+  end
+  local tw, sw, rh = vim.api.nvim_win_get_width(tree.winid()), vim.api.nvim_win_get_width(float_scopes), vim.api.nvim_win_get_height(float_repl)
+  toggle_terminal()
+  vim.wait(50)
+  local term_win = vim.api.nvim_get_current_win()
+  local term_buf = vim.api.nvim_get_current_buf()
+  assert(vim.api.nvim_win_get_config(term_win).relative ~= "", "<leader>tt must open a floating window")
+  assert(vim.bo[term_buf].filetype == "snacks_terminal", "<leader>tt did not open a snacks terminal")
+  assert(vim.api.nvim_win_get_width(tree.winid()) == tw and vim.api.nvim_win_get_width(float_scopes) == sw and vim.api.nvim_win_get_height(float_repl) == rh,
+    "floating terminal altered tree or debug panel dimensions")
+  vim.cmd.stopinsert()
+  toggle_terminal()
+  vim.wait(50)
+  assert(not vim.api.nvim_win_is_valid(term_win), "<leader>tt did not hide the floating terminal")
+  toggle_terminal()
+  vim.wait(50)
+  assert(vim.api.nvim_get_current_buf() == term_buf, "<leader>tt did not reuse the existing terminal buffer")
+  vim.cmd.stopinsert()
+  vim.api.nvim_buf_delete(term_buf, { force = true })
+  require("config.dap").toggle_ui()
+  tree.close()
+end
+
 print("DAP layout smoke: OK")

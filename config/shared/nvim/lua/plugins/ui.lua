@@ -366,7 +366,9 @@ return {
           },
           {
             "filename",
-            path = 0,
+            path = 1,
+            -- lualine's path shortening slices segments by byte and corrupts UTF-8.
+            shorting_target = 0,
             symbols = {
               modified = " ●",
               readonly = " 󰌾",
@@ -436,6 +438,14 @@ return {
         desc = "Live grep all files",
       },
       {
+        "<leader>fw",
+        function()
+          Snacks.picker.grep_word()
+        end,
+        mode = { "n", "x" },
+        desc = "Grep word or selection",
+      },
+      {
         "<leader>fb",
         function()
           Snacks.picker.buffers()
@@ -443,11 +453,39 @@ return {
         desc = "Buffers",
       },
       {
+        "<leader>fo",
+        function()
+          Snacks.picker.recent()
+        end,
+        desc = "Recent files",
+      },
+      {
+        "<leader>fu",
+        function()
+          Snacks.picker.undo()
+        end,
+        desc = "Undo history",
+      },
+      {
         "<leader>fh",
         function()
           Snacks.picker.help()
         end,
         desc = "Help tags",
+      },
+      {
+        "<leader>fk",
+        function()
+          Snacks.picker.keymaps()
+        end,
+        desc = "Keymaps",
+      },
+      {
+        "<leader>fc",
+        function()
+          Snacks.picker.commands()
+        end,
+        desc = "Commands",
       },
       {
         "<leader>fd",
@@ -528,12 +566,33 @@ return {
         end,
         desc = "Git log for current file",
       },
+      {
+        "<leader>tt",
+        function()
+          Snacks.terminal.toggle(nil, {
+            cwd = vim.fn.getcwd(),
+            win = { position = "float", border = "rounded" },
+          })
+        end,
+        desc = "Toggle terminal",
+      },
     },
     opts = {
       -- Files over 1.5 MB or minified open as `bigfile`, skipping LSP and
       -- Tree-sitter. The statusline filetype says so; the notice would prompt.
       bigfile = {
         notify = false,
+      },
+      -- Keep automatic symbol highlights out of Insert mode and non-code buffers.
+      words = {
+        enabled = true,
+        modes = { "n" },
+        filter = function(buf)
+          return vim.g.snacks_words ~= false
+            and vim.b[buf].snacks_words ~= false
+            and vim.bo[buf].buftype == ""
+            and vim.bo[buf].filetype ~= "bigfile"
+        end,
       },
       -- Selfishell installs ripgrep, but not fd.
       picker = {
@@ -546,12 +605,27 @@ return {
           grep = {
             icons = { files = { enabled = false } },
           },
+          grep_word = {
+            icons = { files = { enabled = false } },
+          },
           buffers = {
+            icons = { files = { enabled = false } },
+          },
+          recent = {
             icons = { files = { enabled = false } },
           },
           -- Include diagnostics across the whole workspace.
           diagnostics = {
             filter = { cwd = false },
+          },
+          lsp_references = {
+            icons = { files = { enabled = false } },
+          },
+          lsp_implementations = {
+            icons = { files = { enabled = false } },
+          },
+          lsp_type_definitions = {
+            icons = { files = { enabled = false } },
           },
           git_status = {
             icons = { files = { enabled = false } },

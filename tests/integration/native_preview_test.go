@@ -78,6 +78,10 @@ func TestNativeFzfTabPreviewFallbacks(t *testing.T) {
 			}
 		})
 	}
+	wslOut, err := runCommandIn(home, sandbox, []string{nativeZsh, "-f", "-x", "-c", "PWD=/mnt/c; " + commands["directory"], "zsh"}, nil, []string{"PATH=" + bin, "realpath=.", "WSL_DISTRO_NAME=Ubuntu-24.04", "ZDOTDIR="}, 10*time.Second)
+	if err != nil || len(wslOut.Stdout) != 0 || strings.Contains(string(wslOut.Stderr), "eza") || strings.Contains(string(wslOut.Stderr), "ls -lA") || strings.Contains(string(wslOut.Stderr), "elif [[ -d") {
+		t.Fatalf("WSL relative /mnt preview was not skipped: %+v %v", wslOut, err)
+	}
 }
 func TestNativeFzfTabFilePreviewTheme(t *testing.T) {
 	t.Parallel()
@@ -94,8 +98,10 @@ func TestNativeFzfTabFilePreviewTheme(t *testing.T) {
 				if err != nil || r.Status != 0 || len(r.Stderr) != 0 {
 					t.Fatalf("BAT_THEME=%q: %+v %v", theme, r, err)
 				}
-				if !strings.Contains("\n"+string(r.Stdout), "\n"+want+"\n") {
-					t.Fatalf("BAT_THEME=%q: %q lacks %q", theme, r.Stdout, want)
+				for _, flag := range []string{want, "--decorations=always", "--style=numbers"} {
+					if !strings.Contains("\n"+string(r.Stdout), "\n"+flag+"\n") {
+						t.Fatalf("BAT_THEME=%q: %q lacks %q", theme, r.Stdout, flag)
+					}
 				}
 			}
 		})

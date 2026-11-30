@@ -100,3 +100,74 @@ if _selfishell_command_path aws >/dev/null && _selfishell_command_path aws_compl
   bashcompinit
   complete -C aws_completer aws
 fi
+
+_selfishell() {
+  local -a commands
+  commands=(
+    'install:Install managed shell configuration'
+    'status:Check the system, tools, and managed configuration'
+    'uninstall:Remove managed configuration'
+    'update:Update the CLI, approved tools, and managed configuration'
+    'rollback:Switch back to a retained CLI release'
+    'version:Print the Selfishell version'
+    'help:Show this help'
+  )
+
+  if (( CURRENT == 2 )); then
+    _describe -t commands 'selfishell command' commands
+    return
+  fi
+
+  local subcommand="$words[2]"
+  local -a args
+  args=("$subcommand" "${(@)words[3,-1]}")
+  local CURRENT=$(( CURRENT - 1 ))
+  local words=("$args[@]")
+
+  case "$subcommand" in
+    install)
+      _arguments -s \
+        '--skip-packages[Skip package and tool installation]' \
+        '--ghostty[Enable Ghostty setup on macOS]' \
+        '--windows-terminal[Enable Windows Terminal integration on WSL]' \
+        '--dry-run[Preview changes without modifying files]' \
+        '--yes[Answer yes to prompts]' \
+        '(-h --help)'{-h,--help}'[Show help]'
+      ;;
+    status)
+      _arguments -s \
+        '--verbose[Include healthy items]' \
+        '(-h --help)'{-h,--help}'[Show help]'
+      ;;
+    uninstall)
+      _arguments -s \
+        '--restore[Restore backed-up configuration]' \
+        '--purge[Remove the Selfishell CLI as well]' \
+        '--dry-run[Preview changes without modifying files]' \
+        '--yes[Answer yes to prompts]' \
+        '(-h --help)'{-h,--help}'[Show help]'
+      ;;
+    update)
+      _arguments -s \
+        '(--tools-only)--cli-only[Update only the Selfishell CLI]' \
+        '(--cli-only --version)--tools-only[Synchronize only tools and configuration]' \
+        '(--tools-only)--version[Target release version]:version:' \
+        '--skip-packages[Skip package and tool installation]' \
+        '--dry-run[Preview changes without modifying files]' \
+        '--yes[Answer yes to prompts]' \
+        '(-h --help)'{-h,--help}'[Show help]'
+      ;;
+    rollback)
+      _arguments -s \
+        '--yes[Answer yes to prompts]' \
+        '(-h --help)'{-h,--help}'[Show help]' \
+        '1::version:'
+      ;;
+    version)
+      _arguments -s \
+        '--available[Check the latest published release]' \
+        '(-h --help)'{-h,--help}'[Show help]'
+      ;;
+  esac
+}
+compdef _selfishell selfishell sfs

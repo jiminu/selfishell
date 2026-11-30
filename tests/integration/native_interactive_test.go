@@ -514,13 +514,169 @@ source "$SELFISHELL_SOURCE"
 print -rl -- "$FZF_CTRL_T_COMMAND" "$FZF_ALT_C_COMMAND"
 `, "FZF_DEFAULT_OPTS="+userOpts, "FZF_CTRL_T_OPTS="+userOpts, "FZF_ALT_C_OPTS="+userOpts,
 				"FZF_CTRL_T_COMMAND=printf custom-files", "FZF_ALT_C_COMMAND=")
+			lines := strings.Split(strings.TrimSuffix(string(r.Stdout), "\n"), "\n")
+			if len(lines) != 5 {
+				t.Fatalf("unexpected lines (%d): %q", len(lines), r.Stdout)
+			}
 			global := userOpts
 			if global == "" {
 				global = "--color=16"
 			}
-			want := "--walker=file,hidden " + global + "\n--walker=file,dir,hidden " + userOpts + "\n--walker=dir,hidden " + userOpts + "\nprintf custom-files\n\n"
-			if string(r.Stdout) != want {
-				t.Fatalf("walker options: got %q, want %q", r.Stdout, want)
+			if lines[0] != "--walker=file,hidden "+global {
+				t.Fatalf("FZF_DEFAULT_OPTS=%q want %q", lines[0], "--walker=file,hidden "+global)
+			}
+			for _, tc := range []struct {
+				name, got, prefix string
+			}{
+				{"FZF_CTRL_T_OPTS", lines[1], "--walker=file,dir,hidden --bind=ctrl-/:toggle-preview --preview='"},
+				{"FZF_ALT_C_OPTS", lines[2], "--walker=dir,hidden --bind=ctrl-/:toggle-preview --preview='"},
+			} {
+				if !strings.HasPrefix(tc.got, tc.prefix) {
+					t.Fatalf("%s=%q missing prefix %q", tc.name, tc.got, tc.prefix)
+				}
+				if !strings.Contains(tc.got, "--decorations=always") {
+					t.Fatalf("%s=%q missing --decorations=always", tc.name, tc.got)
+				}
+				if userOpts != "" && !strings.HasSuffix(tc.got, " "+userOpts) {
+					t.Fatalf("%s=%q does not preserve user options %q last", tc.name, tc.got, userOpts)
+				}
+				if userOpts == "" && !strings.HasSuffix(tc.got, "'") {
+					t.Fatalf("%s=%q has unexpected trailing text", tc.name, tc.got)
+				}
+			}
+			if lines[3] != "printf custom-files" || lines[4] != "" {
+				t.Fatalf("commands=%q", lines[3:])
+			}
+		})
+	}
+}
+
+func TestNativeFzfPreviewExecution(t *testing.T) {
+	t.Parallel()
+	home := nativeHome(t)
+	fakeExecutable(t, home, "fzf", "printf ':\\n'")
+	sandbox := filepath.Join(home, "sandbox")
+	mustFS(t, os.MkdirAll(sandbox, 0700))
+	sample := filepath.Join(sandbox, "sample.txt")
+	nativeWrite(t, sample, "alpha\nbeta\n", 0600)
+	r := interactiveRun(t, home, `
+preview="${FZF_CTRL_T_OPTS#*--preview=\'}"
+preview="${preview%\'}"
+preview="${preview//\{\}/\"\$1\"}"
+eval "sh -c ${(q)preview} _ ${(q)SELFISHELL_SAMPLE}"
+print -r -- "---DIR---"
+eval "sh -c ${(q)preview} _ ${(q)SELFISHELL_SANDBOX}"
+print -r -- "---WSL---"
+WSL_DISTRO_NAME=Ubuntu-24.04 eval "sh -c ${(q)preview} _ /mnt/c/Users/demo"
+`, "SELFISHELL_SAMPLE="+sample, "SELFISHELL_SANDBOX="+sandbox, "PATH="+interactiveBin(t, home)+":"+nativePath)
+	out := string(r.Stdout)
+	if !strings.Contains(out, "alpha\nbeta\n---DIR---\n") || !strings.Contains(out, "sample.txt") || !strings.HasSuffix(out, "---WSL---\n") {
+		t.Fatalf("unexpected fzf preview output: %q stderr=%q", out, r.Stderr)
+	}
+}
+
+func TestNativeInteractiveCommentsAndEditCommandLine(t *testing.T) {
+	t.Parallel()
+	home := nativeHome(t)
+	r := interactiveRun(t, home, `
+[[ -o interactive_comments ]] || exit 10
+_wrapped_edit() { :; }
+zle -N edit-command-line _wrapped_edit
+source "$SELFISHELL_SOURCE"
+print -r -- "widget=$widgets[edit-command-line]"
+for m in emacs viins; do
+  bindkey -M "$m" '^X^E'
+done
+`, "")
+	want := "widget=user:_wrapped_edit\n\"^X^E\" edit-command-line\n\"^X^E\" edit-command-line\n"
+	if string(r.Stdout) != want {
+		t.Fatalf("bindings/options: got %q want %q", r.Stdout, want)
+	}
+}
+
+func TestNativeWSLWindowsTerminalOSC99(t *testing.T) {
+	t.Parallel()
+	for _, nested := range []string{"", "HERDR_ENV=1", "TMUX=1", "NVIM=/tmp/nvim.sock", "SSH_TTY=/dev/pts/0", "GHOSTTY_RESOURCES_DIR=/tmp/ghostty"} {
+		t.Run("nested="+nested, func(t *testing.T) {
+			t.Parallel()
+			home, err := filepath.EvalSymlinks(nativeHome(t))
+			mustFS(t, err)
+			root := filepath.Dir(home)
+			sub := filepath.Join(home, "sub")
+			childDir := filepath.Join(root, "child-dir")
+			mustFS(t, os.MkdirAll(sub, 0700))
+			mustFS(t, os.MkdirAll(childDir, 0700))
+			wslCalls := filepath.Join(root, "wslpath-calls")
+			bin := fakeExecutable(t, home, "wslpath", `printf '%s\n' "$*" >>"$SELFISHELL_TEST_WSLPATH_LOG"
+printf '\\\\wsl.localhost\\Ubuntu-24.04%s\n' "$2" | tr '/' '\\'
+`)
+			nativeWrite(t, filepath.Join(home, ".zshrc"), `source "$SELFISHELL_SOURCE"
+`, 0600)
+			master, slave, err := pty.Open()
+			mustFS(t, err)
+			defer master.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, nativeZsh, "--no-globalrcs", "-i")
+			cmd.Dir = home
+			env := withEnv(baseEnv(home, root), "PATH="+bin+":"+nativePath, "ZDOTDIR="+home, "TERM=xterm",
+				"WSL_DISTRO_NAME=Ubuntu-24.04", "WT_SESSION=test-wt-session", "SELFISHELL_UPDATE_NOTICE=0",
+				"SELFISHELL_SOURCE="+interactiveSource(), "SELFISHELL_COMMON_DIR="+filepath.Join(repoRoot(), "config/shared/zsh"),
+				"SELFISHELL_TEST_WSLPATH_LOG="+wslCalls)
+			if nested != "" {
+				k, v, _ := strings.Cut(nested, "=")
+				env = withEnv(env, k+"="+v)
+			}
+			cmd.Env = env
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+			mustFS(t, cmd.Start())
+			slave.Close()
+			var screen bytes.Buffer
+			drained := make(chan struct{})
+			go func() { io.Copy(&screen, master); close(drained) }()
+			done := false
+			defer func() {
+				if !done {
+					syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+					cmd.Wait()
+				}
+			}()
+			script := ":\ncd sub\n:\n"
+			if nested == "" {
+				// A directly spawned child zsh inherits WT_SESSION and must not hijack OSC 9;9.
+				script += fmt.Sprintf("zsh --no-globalrcs -i -c 'cd %s; for h in $precmd_functions; do \"$h\"; done'\n", childDir)
+			}
+			script += "exit\n"
+			_, err = master.Write([]byte(script))
+			mustFS(t, err)
+			if err := cmd.Wait(); err != nil {
+				t.Fatalf("zsh exit: %v", err)
+			}
+			done = true
+			master.Close()
+			<-drained
+			callsData, _ := os.ReadFile(wslCalls)
+			callLines := strings.Fields(strings.TrimSpace(string(callsData)))
+			if nested != "" {
+				if len(callLines) != 0 || strings.Contains(screen.String(), "\x1b]9;9;") {
+					t.Fatalf("nested %s triggered OSC 9;9: calls=%q screen=%q", nested, callsData, screen.String())
+				}
+				return
+			}
+			wantCalls := "-w " + home + "\n-w " + sub + "\n"
+			if string(callsData) != wantCalls {
+				t.Fatalf("wslpath calls:\ngot:  %q\nwant: %q", string(callsData), wantCalls)
+			}
+			winHome := `\\wsl.localhost\Ubuntu-24.04` + strings.ReplaceAll(home, "/", `\`)
+			winSub := `\\wsl.localhost\Ubuntu-24.04` + strings.ReplaceAll(sub, "/", `\`)
+			winChild := `\\wsl.localhost\Ubuntu-24.04` + strings.ReplaceAll(childDir, "/", `\`)
+			out := screen.String()
+			if !strings.Contains(out, "\x1b]9;9;"+winHome+"\x1b\\") || !strings.Contains(out, "\x1b]9;9;"+winSub+"\x1b\\") {
+				t.Fatalf("missing expected OSC 9;9 sequences in output: %q", out)
+			}
+			if strings.Contains(out, winChild) {
+				t.Fatalf("child zsh emitted OSC 9;9: %q", out)
 			}
 		})
 	}
