@@ -599,7 +599,8 @@ func TestNativeWSLWindowsTerminalOSC99(t *testing.T) {
 	for _, nested := range []string{"", "HERDR_ENV=1", "TMUX=1", "NVIM=/tmp/nvim.sock", "SSH_TTY=/dev/pts/0", "GHOSTTY_RESOURCES_DIR=/tmp/ghostty"} {
 		t.Run("nested="+nested, func(t *testing.T) {
 			t.Parallel()
-			home := nativeHome(t)
+			home, err := filepath.EvalSymlinks(nativeHome(t))
+			mustFS(t, err)
 			root := filepath.Dir(home)
 			sub := filepath.Join(home, "sub")
 			childDir := filepath.Join(root, "child-dir")
