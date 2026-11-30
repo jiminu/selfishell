@@ -29,8 +29,17 @@ Eza and Bat are optional. Terminal setup has separate saved choices; see
 
 Ctrl or Alt with Left/Right moves the command line by word, and Shift with
 Left/Right by character. Windows Terminal and Linux terminals send these keys
-as xterm modifier sequences; Ghostty on macOS turns Option with Left/Right into
+as xterm modifier sequences; Ghostty on macOS turns Option arrows into
 Alt-b and Alt-f itself.
+
+Interactive Zsh allows `#` comments on pasted commands, opens the current
+command line in `$VISUAL`/`$EDITOR` with `Ctrl-X Ctrl-E`, and completes
+`selfishell` / `sfs` subcommands and flags with `Tab`. `Ctrl-T` and `Alt-C`
+in FZF show file and directory previews (toggle with `Ctrl-/`; Windows
+mounts under `/mnt/` on WSL are skipped to keep previews responsive). On
+directly attached WSL Windows Terminal sessions, Zsh also reports directory
+changes via `OSC 9;9` so duplicate tabs and panes open in the current working
+directory.
 
 ## Prompt and colors
 
@@ -88,17 +97,34 @@ needed to detect it are not available locally.
 
 Lua, Python, Bash, sh, JSON, YAML, TOML, and Markdown LSP support appears
 when a configured server attaches. Neovim's standard LSP mappings remain
-available as well. Completion offers LSP, path, and buffer items: `Tab` and
+available as well, and `grr` (references), `gri` (implementations), and `grt`
+(type definitions) open in a preview picker when the attached server supports
+them. Completion offers LSP, path, and buffer items: `Tab` and
 `Shift-Tab` move through them and `Enter` accepts. Accepting a function adds
 its parentheses, a signature window follows the arguments, and `Tab`
-completes `:` commands. `Space c a` opens code actions and `Space c f` formats the
-buffer when an attached server supports formatting. Diagnostics are marked in
+completes `:` commands. `Space c a` opens code actions, `Space c f` formats the
+buffer when an attached server supports formatting, `F2` (on rename-capable
+servers, alongside `Space r n`) renames the symbol under the cursor, and
+`Space u h` toggles inlay hints on supporting servers. Diagnostics are marked in
 the sign column and underlined; the message appears at the end of the cursor
-line. `]d` and `[d` move between diagnostics, and `Ctrl-w d` opens the one under
+line. `]d` and `[d` move between diagnostics, `]e` and `[e` move between
+errors, and `Ctrl-w d` opens the one under
 the cursor in a float. NvimTree underlines files
 with errors or warnings, and their parent directories, in the diagnostic color
 while keeping the Git name color. Only files a server has analyzed, usually
 open ones, are marked.
+
+In Normal mode, `Space f w` searches the word under the cursor (or the Visual
+selection), `Space f k` searches keymaps by description, `Space f c` searches
+commands, `Space f o` opens recent files, and `Space f u` browses undo
+history with diffs. From file, grep, symbol, diagnostic, or Git pickers, press
+`Ctrl-Q` to send the selected results (or all results when none are selected) to
+the quickfix list, jump between entries with `]q` and `[q`, and press `q` to
+close the quickfix window. Matching LSP symbol occurrences highlight
+automatically in Normal mode (except in `bigfile` and non-file buffers), and
+`]r` / `[r` jump between them on buffers with a supporting server. `Space t t`
+toggles a floating terminal in the current working directory (press `Esc` twice
+then `q` to hide it while keeping the shell running).
 
 Files over 1.5 MB, or minified files with very long lines, open with the
 `bigfile` filetype shown in the statusline. LSP, Tree-sitter, and the scope
@@ -125,7 +151,10 @@ adapter installation, shortcuts, language-specific setup and personal settings.
 New splits open to the right and below, four lines of context remain above and
 below the cursor when possible, commands that would discard unsaved changes ask
 for confirmation, and `:substitute` results preview in a split before they are
-applied. Bufferline shows open buffers across the top; use `[b` and `]b` to move
+applied. The statusline shows the relative path of the current file. `Alt+j` and
+`Alt+k` move the current line or Visual selection down and up, and `q` closes
+`help` and quickfix windows. Bufferline shows open buffers across the top; use
+`[b` and `]b` to move
 between them, and `Space b d` to close the current buffer without closing its
 editor window.
 

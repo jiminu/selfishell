@@ -2,13 +2,18 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/jiminu/selfishell/internal/pty"
 	"github.com/jiminu/selfishell/internal/testutil"
 )
 
@@ -371,5 +376,90 @@ func TestNativeCommandLookupPathSemantics(t *testing.T) {
 	want := fmt.Sprintf("current=cwd-probe\nrelative=../relative-bin/relative-probe\npath=%s/path-probe\nmissing=absent\n", bin)
 	if string(r.Stdout) != want || len(r.Stderr) != 0 {
 		t.Fatalf("lookup: want %q got %+v", want, r)
+	}
+}
+
+func TestNativeSelfishellCompletion(t *testing.T) {
+	t.Parallel()
+	home := nativeHome(t)
+	r := nativeRun(t, home, `source "$SELFISHELL_SOURCE"; print -rl -- "selfishell=${_comps[selfishell]}" "sfs=${_comps[sfs]}" "fn=${+functions[_selfishell]}"`, "SELFISHELL_SOURCE="+nativeCommon())
+	if string(r.Stdout) != "selfishell=_selfishell\nsfs=_selfishell\nfn=1\n" || len(r.Stderr) != 0 {
+		t.Fatalf("selfishell completion registration: %+v", r)
+	}
+	completionBody := nativeRead(t, nativeCompletion())
+	for _, token := range []string{
+		"install:", "status:", "uninstall:", "update:", "rollback:", "version:", "help:",
+		"--skip-packages", "--ghostty", "--windows-terminal", "--dry-run", "--yes",
+		"--verbose", "--restore", "--purge", "--cli-only", "--tools-only", "--version", "--available",
+	} {
+		if !strings.Contains(completionBody, token) {
+			t.Fatalf("completion.zsh missing public token %q", token)
+		}
+	}
+	for _, hidden := range []string{"doctor", "--continue-after-cli-update"} {
+		if strings.Contains(completionBody, hidden) {
+			t.Fatalf("completion.zsh exposed internal token %q", hidden)
+		}
+	}
+
+	// Verify real Zsh Tab completions and mutual exclusions in a PTY.
+	root := filepath.Dir(home)
+	compLog := filepath.Join(root, "comp-log")
+	nativeWrite(t, filepath.Join(home, ".zshrc"), `source "$SELFISHELL_SOURCE"
+_test_capture_buffer() {
+  print -r -- "BUF:$BUFFER" >>"$SELFISHELL_TEST_COMP_LOG"
+  BUFFER=""
+  zle accept-line
+}
+zle -N _test_capture_buffer
+bindkey '^X^P' _test_capture_buffer
+`, 0600)
+	master, slave, err := pty.Open()
+	mustFS(t, err)
+	defer master.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, nativeZsh, "--no-globalrcs", "-i")
+	cmd.Dir = home
+	cmd.Env = withEnv(baseEnv(home, root), "PATH="+nativePath, "ZDOTDIR="+home, "TERM=xterm", "WSL_DISTRO_NAME=",
+		"SELFISHELL_UPDATE_NOTICE=0", "SELFISHELL_SOURCE="+nativeCommon(), "SELFISHELL_TEST_COMP_LOG="+compLog)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	mustFS(t, cmd.Start())
+	slave.Close()
+	var screen bytes.Buffer
+	drained := make(chan struct{})
+	go func() { io.Copy(&screen, master); close(drained) }()
+	done := false
+	defer func() {
+		if !done {
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			cmd.Wait()
+		}
+	}()
+	inputs := "selfishell update --vers\t\x18\x10" +
+		"selfishell update --cli-only --vers\t\x18\x10" +
+		"selfishell update --tools-only --vers\t\x18\x10" +
+		"selfishell update --tools-only --cli\t\x18\x10" +
+		"sfs stat\t\x18\x10" +
+		"exit\n"
+	_, err = master.Write([]byte(inputs))
+	mustFS(t, err)
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("completion pty exit: %v", err)
+	}
+	done = true
+	master.Close()
+	<-drained
+	got := nativeRead(t, compLog)
+	want := strings.Join([]string{
+		"BUF:selfishell update --version ",
+		"BUF:selfishell update --cli-only --version ",
+		"BUF:selfishell update --tools-only --vers",
+		"BUF:selfishell update --tools-only --cli",
+		"BUF:sfs status ",
+	}, "\n") + "\n"
+	if got != want {
+		t.Fatalf("PTY completion output:\ngot:\n%s\nwant:\n%s\nscreen:\n%s", got, want, screen.String())
 	}
 }

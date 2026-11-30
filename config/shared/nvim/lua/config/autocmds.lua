@@ -167,3 +167,15 @@ vim.api.nvim_create_autocmd("BufReadPost", {
     end
   end,
 })
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = group,
+  pattern = { "help", "qf" },
+  callback = function(args)
+    vim.keymap.set("n", "q", "<cmd>close<CR>", {
+      buffer = args.buf,
+      silent = true,
+      desc = "Close window",
+    })
+  end,
+})

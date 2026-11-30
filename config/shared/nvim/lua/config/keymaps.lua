@@ -83,6 +83,48 @@ map("x", ">", ">gv", {
   desc = "Indent right and reselect",
 })
 
+local function move_lines(dir)
+  local count = vim.v.count1
+  local mode = vim.api.nvim_get_mode().mode
+  local last = vim.api.nvim_buf_line_count(0)
+  if mode == "n" then
+    local cur = vim.fn.line(".")
+    local col = vim.api.nvim_win_get_cursor(0)[2]
+    local dest = dir > 0 and math.min(last, cur + count) or math.max(1, cur - count)
+    if dest == cur then
+      return
+    end
+    vim.cmd(string.format("silent keepjumps %dmove %d", cur, dir > 0 and dest or (dest - 1)))
+    vim.api.nvim_win_set_cursor(0, { dest, col })
+    return
+  end
+
+  local v_pos = vim.fn.getpos("v")
+  local c_pos = vim.fn.getpos(".")
+  local start_line = math.min(v_pos[2], c_pos[2])
+  local end_line = math.max(v_pos[2], c_pos[2])
+  local step = dir > 0 and math.min(count, last - end_line) or math.min(count, start_line - 1)
+  if step <= 0 then
+    return
+  end
+  vim.cmd("normal! \27")
+  local target = dir > 0 and (end_line + step) or (start_line - step - 1)
+  vim.cmd(string.format("silent keepjumps %d,%dmove %d", start_line, end_line, target))
+  v_pos[2] = v_pos[2] + dir * step
+  c_pos[2] = c_pos[2] + dir * step
+  vim.fn.setpos(".", v_pos)
+  vim.cmd("normal! " .. mode)
+  vim.fn.setpos(".", c_pos)
+end
+
+map({ "n", "x" }, "<A-j>", function()
+  move_lines(1)
+end, { silent = true, desc = "Move lines down" })
+
+map({ "n", "x" }, "<A-k>", function()
+  move_lines(-1)
+end, { silent = true, desc = "Move lines up" })
+
 map("n", "[d", function()
   vim.diagnostic.jump({ count = -1, float = true })
 end, { desc = "Previous diagnostic" })
@@ -90,6 +132,14 @@ end, { desc = "Previous diagnostic" })
 map("n", "]d", function()
   vim.diagnostic.jump({ count = 1, float = true })
 end, { desc = "Next diagnostic" })
+
+map("n", "[e", function()
+  vim.diagnostic.jump({ count = -1, severity = vim.diagnostic.severity.ERROR, float = true })
+end, { desc = "Previous error" })
+
+map("n", "]e", function()
+  vim.diagnostic.jump({ count = 1, severity = vim.diagnostic.severity.ERROR, float = true })
+end, { desc = "Next error" })
 
 -- LSP mappings are created only for buffers with an attached LSP client.
 local group = vim.api.nvim_create_augroup("UserLspKeymaps", { clear = true })
@@ -111,5 +161,42 @@ vim.api.nvim_create_autocmd("LspAttach", {
     lsp_map("<leader>ca", vim.lsp.buf.code_action, "Code action")
     lsp_map("<leader>cf", vim.lsp.buf.format, "Format buffer")
     lsp_map("<leader>d", vim.diagnostic.open_float, "Show line diagnostics")
+
+    local client = args.data and args.data.client_id and vim.lsp.get_client_by_id(args.data.client_id)
+    if not client then
+      return
+    end
+    if client:supports_method("textDocument/rename", args.buf) then
+      lsp_map("<F2>", vim.lsp.buf.rename, "Rename symbol (F2)")
+    end
+    if client:supports_method("textDocument/references", args.buf) then
+      lsp_map("grr", function()
+        require("snacks").picker.lsp_references()
+      end, "References")
+    end
+    if client:supports_method("textDocument/implementation", args.buf) then
+      lsp_map("gri", function()
+        require("snacks").picker.lsp_implementations()
+      end, "Implementations")
+    end
+    if client:supports_method("textDocument/typeDefinition", args.buf) then
+      lsp_map("grt", function()
+        require("snacks").picker.lsp_type_definitions()
+      end, "Type definitions")
+    end
+    if client:supports_method("textDocument/inlayHint", args.buf) then
+      lsp_map("<leader>uh", function()
+        local enabled = vim.lsp.inlay_hint.is_enabled({ bufnr = args.buf })
+        vim.lsp.inlay_hint.enable(not enabled, { bufnr = args.buf })
+      end, "Toggle inlay hints")
+    end
+    if client:supports_method("textDocument/documentHighlight", args.buf) then
+      lsp_map("]r", function()
+        require("snacks").words.jump(vim.v.count1)
+      end, "Next reference")
+      lsp_map("[r", function()
+        require("snacks").words.jump(-vim.v.count1)
+      end, "Previous reference")
+    end
   end,
 })

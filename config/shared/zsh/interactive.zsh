@@ -1,10 +1,16 @@
 source "$SELFISHELL_COMMON_DIR/aliases.zsh"
 
+setopt INTERACTIVE_COMMENTS
+
+autoload -Uz edit-command-line
+(( $+widgets[edit-command-line] )) || zle -N edit-command-line
+
 # Windows Terminal and Linux terminals send Ctrl, Alt and Shift arrows as
 # xterm sequences that zle leaves unbound, so it inserts their tail (";5C").
 # Ghostty on macOS already turns Option arrows into Alt-b and Alt-f.
 for _selfishell_keymap in emacs viins; do
-  bindkey -M "$_selfishell_keymap" '^[[1;5D' backward-word '^[[1;5C' forward-word \
+  bindkey -M "$_selfishell_keymap" '^X^E' edit-command-line \
+    '^[[1;5D' backward-word '^[[1;5C' forward-word \
     '^[[1;3D' backward-word '^[[1;3C' forward-word \
     '^[[1;2D' backward-char '^[[1;2C' forward-char
 done
@@ -125,8 +131,17 @@ if _selfishell_fzf_bin="$(command -v fzf)"; then
   # Avoid traversing macOS container links back into Desktop and Documents.
   # User options come last; strip our prefix so re-sourcing stays idempotent.
   export FZF_DEFAULT_OPTS="--walker=file,hidden ${FZF_DEFAULT_OPTS#'--walker=file,hidden '}"
-  export FZF_CTRL_T_OPTS="--walker=file,dir,hidden ${FZF_CTRL_T_OPTS#'--walker=file,dir,hidden '}"
-  export FZF_ALT_C_OPTS="--walker=dir,hidden ${FZF_ALT_C_OPTS#'--walker=dir,hidden '}"
+  _selfishell_fzf_path_preview='p={}; case "$p" in /*) ;; *) p="$PWD/$p" ;; esac; if [ -n "${WSL_DISTRO_NAME:-}" ]; then case "$p" in /mnt/[a-zA-Z]|/mnt/[a-zA-Z]/*) exit 0 ;; esac; fi; if [ -d "$p" ]; then if command -v eza >/dev/null 2>&1; then eza --tree --level=2 --color=always "$p" 2>/dev/null; else ls -lA "$p" 2>/dev/null; fi | head -n 200; elif [ -f "$p" ]; then if command -v bat >/dev/null 2>&1; then bat --color=always --decorations=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$p" 2>/dev/null; elif command -v batcat >/dev/null 2>&1; then batcat --color=always --decorations=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$p" 2>/dev/null; else head -n 200 "$p" 2>/dev/null; fi; fi'
+  _selfishell_fzf_ctrl_t_prefix="--walker=file,dir,hidden --bind=ctrl-/:toggle-preview --preview='${_selfishell_fzf_path_preview}'"
+  _selfishell_fzf_alt_c_prefix="--walker=dir,hidden --bind=ctrl-/:toggle-preview --preview='${_selfishell_fzf_path_preview}'"
+  _selfishell_fzf_ctrl_t_rest="${FZF_CTRL_T_OPTS#"$_selfishell_fzf_ctrl_t_prefix"}"
+  _selfishell_fzf_ctrl_t_rest="${_selfishell_fzf_ctrl_t_rest# }"
+  export FZF_CTRL_T_OPTS="${_selfishell_fzf_ctrl_t_prefix}${_selfishell_fzf_ctrl_t_rest:+ $_selfishell_fzf_ctrl_t_rest}"
+  _selfishell_fzf_alt_c_rest="${FZF_ALT_C_OPTS#"$_selfishell_fzf_alt_c_prefix"}"
+  _selfishell_fzf_alt_c_rest="${_selfishell_fzf_alt_c_rest# }"
+  export FZF_ALT_C_OPTS="${_selfishell_fzf_alt_c_prefix}${_selfishell_fzf_alt_c_rest:+ $_selfishell_fzf_alt_c_rest}"
+  unset _selfishell_fzf_path_preview _selfishell_fzf_ctrl_t_prefix _selfishell_fzf_alt_c_prefix \
+    _selfishell_fzf_ctrl_t_rest _selfishell_fzf_alt_c_rest
 
   # Sourcing the init again redefines its widgets and drops the wrappers the
   # deferred plugins put on them, so Ctrl-R and Ctrl-T would stop updating
@@ -167,19 +182,26 @@ if command -v fzf >/dev/null 2>&1 && [[ -r "$SELFISHELL_ZSH_PLUGINS/fzf-tab/fzf-
   # Piped bat cannot detect the background and assumes dark, so the ansi
   # theme follows the palette instead. BAT_THEME still wins.
   _selfishell_fzf_tab_path_preview='
-    if [[ -d "$realpath" ]]; then
+    p="$realpath"
+    case "$p" in
+      "" | /*) ;;
+      *) p="$PWD/$p" ;;
+    esac
+    if [[ -n "${WSL_DISTRO_NAME:-}" && ( "$p" == /mnt/[a-zA-Z] || "$p" == /mnt/[a-zA-Z]/* ) ]]; then
+      :
+    elif [[ -d "$p" ]]; then
       if command -v eza >/dev/null 2>&1; then
-        eza --tree --level=2 --color=always "$realpath" 2>/dev/null
+        eza --tree --level=2 --color=always "$p" 2>/dev/null
       else
-        ls -lA "$realpath" 2>/dev/null
+        ls -lA "$p" 2>/dev/null
       fi | head -n 200
-    elif [[ -f "$realpath" ]]; then
+    elif [[ -f "$p" ]]; then
       if command -v bat >/dev/null 2>&1; then
-        bat --color=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$realpath" 2>/dev/null
+        bat --color=always --decorations=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$p" 2>/dev/null
       elif command -v batcat >/dev/null 2>&1; then
-        batcat --color=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$realpath" 2>/dev/null
+        batcat --color=always --decorations=always --theme="${BAT_THEME:-ansi}" --style=numbers --line-range=:200 "$p" 2>/dev/null
       else
-        head -n 200 "$realpath" 2>/dev/null
+        head -n 200 "$p" 2>/dev/null
       fi
     fi
   '
@@ -288,3 +310,24 @@ fi
 unset _selfishell_starship_bin
 
 unset SELFISHELL_CACHE_DIR SELFISHELL_ZSH_PLUGINS _selfishell_zsh_cache_key
+
+# Report the Linux CWD to a directly attached Windows Terminal session on WSL
+# so duplicate tabs and panes open in the current directory.
+if [[ -o interactive && -t 1 && -n "${WSL_DISTRO_NAME:-}" && -n "${WT_SESSION:-}" &&
+      -z "${HERDR_ENV:-}${TMUX:-}${NVIM:-}${SSH_TTY:-}${SSH_CONNECTION:-}${GHOSTTY_RESOURCES_DIR:-}" &&
+      ( -z "${_SELFISHELL_WT_OSC99_OWNER:-}" || "$_SELFISHELL_WT_OSC99_OWNER" == "$$" ) ]] &&
+   command -v wslpath >/dev/null 2>&1; then
+  export _SELFISHELL_WT_OSC99_OWNER="$$"
+  typeset -g _selfishell_wt_last_pwd
+  : ${_selfishell_wt_last_pwd:=}
+  _selfishell_wt_osc99() {
+    [[ "$PWD" == "$_selfishell_wt_last_pwd" ]] && return 0
+    _selfishell_wt_last_pwd="$PWD"
+    local win_pwd
+    win_pwd="$(wslpath -w "$PWD" 2>/dev/null)" || return 0
+    [[ -n "$win_pwd" && "$win_pwd" != *[$'\x00'-$'\x1f\x7f']* ]] || return 0
+    printf '\e]9;9;%s\e\\' "$win_pwd"
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd _selfishell_wt_osc99
+fi
