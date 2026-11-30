@@ -123,8 +123,9 @@ the quickfix list, jump between entries with `]q` and `[q`, and press `q` to
 close the quickfix window. Matching LSP symbol occurrences highlight
 automatically in Normal mode (except in `bigfile` and non-file buffers), and
 `]r` / `[r` jump between them on buffers with a supporting server. `Space t t`
-toggles a floating terminal in the current working directory (press `Esc` twice
-then `q` to hide it while keeping the shell running).
+toggles a bottom terminal in the current working directory (press `Esc` twice,
+then `Ctrl+k` to return to the editor or `q` to hide it while keeping the
+shell running).
 
 Files over 1.5 MB, or minified files with very long lines, open with the
 `bigfile` filetype shown in the statusline. LSP, Tree-sitter, and the scope

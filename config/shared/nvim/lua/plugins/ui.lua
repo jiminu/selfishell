@@ -569,9 +569,17 @@ return {
       {
         "<leader>tt",
         function()
+          local dap = require("config.dap")
+          dap.preserve_ui_sizes()
           Snacks.terminal.toggle(nil, {
             cwd = vim.fn.getcwd(),
-            win = { position = "float", border = "rounded" },
+            win = {
+              position = "bottom",
+              height = 0.3,
+              on_close = function()
+                dap.preserve_ui_sizes()
+              end,
+            },
           })
         end,
         desc = "Toggle terminal",
