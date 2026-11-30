@@ -159,7 +159,14 @@ return {
   plugin("mofiqul/vscode.nvim", {
     lazy = false,
     priority = 1000,
-    opts = { group_overrides = { ScrollbarMinimapViewport = { link = "StatusLine" } } },
+    opts = {
+      group_overrides = {
+        ScrollbarMinimapViewport = { link = "StatusLine" },
+        -- Restore VS Code Dark+/Light+ variable color (`vscLightBlue`) after
+        -- mofiqul/vscode.nvim#253 changed `@variable` to plain foreground.
+        ["@variable"] = { link = "@variable.parameter" },
+      },
+    },
     config = function(_, opts)
       require("vscode").setup(opts)
       vim.cmd.colorscheme("vscode")
