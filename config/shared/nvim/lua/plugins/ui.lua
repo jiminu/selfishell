@@ -188,7 +188,7 @@ return {
         if #diagnostics > 0 then
           vim.api.nvim_exec_autocmds("DiagnosticChanged", {
             group = "NvimTree",
-            buffer = buf,
+            buf = buf,
             data = { diagnostics = diagnostics },
           })
         end

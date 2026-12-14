@@ -23,7 +23,7 @@ local ok, err = pcall(function()
     col = 0,
   })
   vim.api.nvim_win_set_cursor(win_a, { 1, 0 })
-  vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf_a })
+  vim.api.nvim_exec_autocmds("BufReadPost", { buf = buf_a })
   local a_cursor = vim.api.nvim_win_get_cursor(win_a)
   local b_cursor = vim.api.nvim_win_get_cursor(current_win)
   assert(
@@ -52,7 +52,7 @@ local ok, err = pcall(function()
     col = 20,
   })
   vim.api.nvim_win_set_cursor(win_c, { 1, 0 })
-  vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf_c })
+  vim.api.nvim_exec_autocmds("BufReadPost", { buf = buf_c })
   local c_cursor = vim.api.nvim_win_get_cursor(win_c)
   assert(
     c_cursor[1] == 1 and c_cursor[2] == 0,
@@ -71,7 +71,7 @@ local ok, err = pcall(function()
     col = 40,
   })
   vim.api.nvim_win_set_cursor(win_special, { 1, 0 })
-  vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf_special })
+  vim.api.nvim_exec_autocmds("BufReadPost", { buf = buf_special })
   local special_cursor = vim.api.nvim_win_get_cursor(win_special)
   assert(
     special_cursor[1] == 1 and special_cursor[2] == 0,
@@ -92,7 +92,7 @@ local ok, err = pcall(function()
     col = 60,
   })
   vim.api.nvim_win_set_cursor(win_commit, { 1, 0 })
-  vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf_commit })
+  vim.api.nvim_exec_autocmds("BufReadPost", { buf = buf_commit })
   local commit_cursor = vim.api.nvim_win_get_cursor(win_commit)
   assert(
     commit_cursor[1] == 1,

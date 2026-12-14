@@ -31,6 +31,8 @@ opt.shiftwidth = 2
 opt.expandtab = true
 opt.undofile = true
 opt.confirm = true
+-- Current-line diagnostic text follows CursorHold in Neovim 0.13.
+opt.updatetime = 250
 
 -- Search
 opt.ignorecase = true

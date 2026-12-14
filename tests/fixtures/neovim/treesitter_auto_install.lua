@@ -113,7 +113,7 @@ do
   local buf_a = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(buf_a)
   vim.bo.filetype = "widgetlang" -- first FileType fire for buf_a
-  vim.api.nvim_exec_autocmds("FileType", { buffer = buf_a }) -- simulates Neovim's observed second fire
+  vim.api.nvim_exec_autocmds("FileType", { buf = buf_a }) -- simulates Neovim's observed second fire
 
   local buf_b = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(buf_b)
