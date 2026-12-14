@@ -8,11 +8,11 @@ bat = "0.27.0"
 jq = "1.8.2"
 node = "26.13.0"
 python = "3.14.10"
-neovim = "0.12.7"
-tree-sitter = "0.27.2"
-uv = "0.13.13"
-gh = "2.106.1"
-lazygit = "0.67.0"
+neovim = "0.13.0"
+tree-sitter = "0.27.3"
+uv = "0.13.15"
+gh = "2.107.0"
+lazygit = "0.68.0"
 
 [settings]
 not_found_auto_install = false
