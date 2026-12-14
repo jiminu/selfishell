@@ -78,7 +78,9 @@ list. Every Selfishell mapping has a description, so which-key remains aligned
 with the installed configuration without a separate shortcut list.
 
 Press `Space g g` to open Lazygit for repository-wide Git operations, including
-staging, commits, and branch management. You can also run `lazygit` directly
+staging, commits, and branch management. In a diff, select a removed or
+unchanged line and press `Enter` to visit the previous commit that changed it.
+You can also run `lazygit` directly
 from a terminal. Gitsigns remains available for changes in the current buffer.
 
 The statusline shows outgoing (green `↑2`) and incoming (red `↓4`) commit counts
@@ -106,8 +108,9 @@ completes `:` commands. `Space c a` opens code actions, `Space c f` formats the
 buffer when an attached server supports formatting, `F2` (on rename-capable
 servers, alongside `Space r n`) renames the symbol under the cursor, and
 `Space u h` toggles inlay hints on supporting servers. Diagnostics are marked in
-the sign column and underlined; the message appears at the end of the cursor
-line. `]d` and `[d` move between diagnostics, `]e` and `[e` move between
+the sign column and underlined. Pause on a marked line for about 250 ms to
+see its message at the end of the line, or press `Space d` to open it immediately.
+`]d` and `[d` move between diagnostics, `]e` and `[e` move between
 errors, and `Ctrl-w d` opens the one under
 the cursor in a float. NvimTree underlines files
 with errors or warnings, and their parent directories, in the diagnostic color
@@ -148,6 +151,16 @@ a breakpoint and `F5` to start. See [Debugging in Neovim](DEBUGGING.md) for
 adapter installation, shortcuts, language-specific setup and personal settings.
 
 ### Editor behavior
+
+Neovim 0.13 adds multiple cursors. In Normal mode, press `Q` to toggle a
+cursor at the current position. To edit several lines at once, select them
+with `V` and a motion, press `Q`, then make your edit. In Normal mode, `Esc`
+clears extra cursors and search highlighting. Press `gQ` to restore the cursors.
+`Ctrl+l` still moves to the window on the right. To replay a recorded macro,
+use `@` and its register name, for example `@a`.
+
+Neovim watches for changes made by other programs and reloads an open file
+automatically when the buffer has no unsaved changes.
 
 New splits open to the right and below, four lines of context remain above and
 below the cursor when possible, commands that would discard unsaved changes ask

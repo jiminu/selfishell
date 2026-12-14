@@ -98,7 +98,9 @@ vim.api.nvim_create_autocmd("VimResized", {
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = group,
   callback = function()
-    vim.hl.on_yank()
+    -- A configuration-only update can leave Neovim 0.12 installed.
+    local highlight = vim.hl.hl_op or vim.hl.on_yank
+    highlight()
   end,
 })
 

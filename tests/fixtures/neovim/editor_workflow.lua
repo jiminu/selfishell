@@ -67,12 +67,31 @@ local listchars = vim.opt.listchars:get()
 assert(listchars.tab == "  " and listchars.nbsp == "␣", "tabs or non-breaking spaces are not listed: " .. vim.inspect(listchars))
 assert(vim.opt.fileencodings:get()[1] == "ucs-bom", "byte order marks are not detected first")
 
+-- Neovim 0.13 refreshes current-line virtual text only on CursorHold.
+assert(vim.diagnostic.config().virtual_text.current_line and vim.o.updatetime <= 250,
+  "current-line diagnostics should appear within a short pause")
+
+local cursors = vim.api.nvim_create_namespace("nvim.multicursor")
+local function cursor_count()
+  return #vim.api.nvim_buf_get_extmarks(0, cursors, 0, -1, {})
+end
+vim.api.nvim_feedkeys("Q", "xt", false)
+assert(cursor_count() == 1, "Q did not place a multicursor")
+vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "xt", false)
+assert(cursor_count() == 0, "Escape did not clear multicursors")
+vim.api.nvim_feedkeys("gQ", "xt", false)
+assert(cursor_count() == 1, "gQ did not restore multicursors")
+vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "xt", false)
+
 assert(vim.fn.maparg("<Space>w", "n") == "", "window prefix must not enter resize mode by itself")
 local function resize(keys)
   vim.api.nvim_feedkeys(vim.keycode("<Space>wr" .. keys .. "<Esc>"), "xt", false)
 end
 vim.o.columns, vim.o.lines = 160, 50
 vim.cmd.vsplit()
+local right = vim.api.nvim_get_current_win()
+vim.api.nvim_feedkeys(vim.keycode("<C-h><C-l>"), "xt", false)
+assert(vim.api.nvim_get_current_win() == right, "Ctrl-L did not return to the right window")
 vim.cmd.split()
 vim.cmd.wincmd("h")
 vim.cmd.split()
@@ -194,7 +213,7 @@ vim.lsp.get_client_by_id = function()
 end
 vim.api.nvim_exec_autocmds("LspAttach", {
   group = "UserLspKeymaps",
-  buffer = lsp_buf,
+  buf = lsp_buf,
   data = { client_id = 1 },
 })
 for _, bufnr in ipairs(seen_bufnrs) do
@@ -208,7 +227,7 @@ vim.api.nvim_set_current_buf(unsupported_buf)
 supported = {}
 vim.api.nvim_exec_autocmds("LspAttach", {
   group = "UserLspKeymaps",
-  buffer = unsupported_buf,
+  buf = unsupported_buf,
   data = { client_id = 2 },
 })
 for _, lhs in ipairs({ "<F2>", "grr", "gri", "grt", "<Space>uh", "]r", "[r" }) do

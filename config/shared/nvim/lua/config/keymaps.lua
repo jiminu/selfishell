@@ -1,8 +1,10 @@
 local map = vim.keymap.set
 
-map("n", "<Esc>", "<cmd>nohlsearch<CR>", {
+-- Ctrl-L is window navigation here. Keep Neovim's multicursor clear on Esc.
+local clear_cursors = 'call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)'
+map("n", "<Esc>", "<cmd>nohlsearch<Bar>" .. clear_cursors .. "<CR>", {
   silent = true,
-  desc = "Clear search highlight",
+  desc = "Clear search highlight and multicursors",
 })
 
 -- Window navigation. Plugin buffers that bind these keys delete their
@@ -41,7 +43,9 @@ map("n", "<leader>wr", function()
   }
   local hint = "Resize: h/l left/right 5 | k/j up/down 2 | = equalize | Esc done"
   while true do
-    vim.api.nvim_echo({ { hint:sub(1, vim.v.echospace), "ModeMsg" } }, false, {})
+    -- Leave room for 'showcmd' and the last cell to avoid a hit-enter prompt.
+    local available = math.max(0, vim.o.columns - 12)
+    vim.api.nvim_echo({ { hint:sub(1, available), "ModeMsg" } }, false, {})
     vim.cmd.redraw()
     local ok, key = pcall(vim.fn.getcharstr)
     if not ok or not commands[key] then

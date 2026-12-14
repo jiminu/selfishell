@@ -44,7 +44,7 @@ vim.cmd.only()
 local echo, overflow = vim.api.nvim_echo, false
 vim.api.nvim_echo = function(chunks, ...)
   local text = table.concat(vim.tbl_map(function(chunk) return chunk[1] end, chunks))
-  overflow = overflow or vim.fn.strdisplaywidth(text) > vim.v.echospace
+  overflow = overflow or vim.fn.strdisplaywidth(text) > 28 -- 40 columns with showcmd
   return echo(chunks, ...)
 end
 vim.o.columns = 40

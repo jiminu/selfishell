@@ -61,8 +61,8 @@ local function settle_tree()
   assert(vim.wait(1000, function() return settled end), "tree resize did not settle")
 end
 for _, width in ipairs({ 40, 47 }) do
-  vim.api.nvim_win_set_width(scopes, width)
-  vim.api.nvim_win_set_height(repl, 12)
+  vim.api.nvim_win_resize(scopes, width, -1)
+  vim.api.nvim_win_resize(repl, -1, 12)
   for cycle = 1, 6 do
     tree.toggle()
     settle_tree()
@@ -138,7 +138,7 @@ local session = { on_close = {} }
 dap.listeners.after.event_initialized.selfishell(session)
 tree.open()
 explorer = tree.winid()
-vim.api.nvim_win_set_width(explorer, 43)
+vim.api.nvim_win_resize(explorer, 43, -1)
 close_session(session)
 assert_width(43, "custom width at session close")
 
