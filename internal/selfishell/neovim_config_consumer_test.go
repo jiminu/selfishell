@@ -175,6 +175,7 @@ func runNeovimConfigFixtures(t *testing.T, root string, base process.Process, nv
 		{"pinned_plugin_specs.lua", "pinned plugin specs: OK"},
 		{"editor_workflow.lua", "editor workflows: OK"},
 		{"lsp_mason_setup.lua", "LSP Mason setup: OK"},
+		{"lsp_recommend.lua", "LSP recommendation: OK"},
 		{"cursor_restore.lua", "cursor restore targeting: OK"},
 		{"ssh_clipboard.lua", "SSH clipboard: OK"},
 	} {
