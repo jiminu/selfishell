@@ -137,20 +137,13 @@ guide stay off for them, while regular syntax highlighting remains.
 Selfishell pins eight default LSP servers and synchronizes them through Mason;
 see [LSP updates](UPDATES.md#neovim-lsp-servers).
 
-When opening a filetype in Selfishell's recommended LSP list and no matching
-LSP (or equivalent primary server) is active or installed, Neovim shows a
-one-time notice per recommended server during that Neovim session. Press
-`Space l i` or run `:LspSetup` to install the recommended server or jump to
-`:LspInstall` for servers matching the current filetype (use `:Mason` to browse
-all packages). `:LspSetup!` skips the confirmation prompt and installs the
-recommended server even when an equivalent alternative server is active (it
-still skips if the recommended server itself is already active or installed);
-on filetypes without a recommendation it delegates to `:LspInstall`. Servers
-installed through `:LspSetup` or `:LspInstall` remain user-managed Mason
-packages across updates, uninstall, and purge unless they are one of
-Selfishell's eight pinned default servers; see
-[LSP updates](UPDATES.md#neovim-lsp-servers). For a server Selfishell does not
-manage by default, customize its settings by adding
+Press `Space l i` to choose an LSP server for the current filetype. The shortcut
+runs `:LspInstall` or, for buffers detected as `tf`, `:LspInstall terraform`.
+Use `:LspInstall <server>` to install by name or `:Mason` to browse all packages.
+Mason automatically enables installed servers for matching files. You manage
+servers outside the eight defaults through `:Mason`.
+
+To customize an additional server, add
 `~/.config/nvim/after/lsp/<server>.lua` (for example
 `after/lsp/rust_analyzer.lua`), returning a config table Neovim's built-in
 LSP client merges in (see `:help lsp-config`).

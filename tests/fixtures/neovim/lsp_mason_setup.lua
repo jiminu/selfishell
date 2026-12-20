@@ -31,6 +31,7 @@ package.preload["mason-lspconfig"] = function()
   }
 end
 
+vim.lsp.config("terraformls", { filetypes = { "terraform", "terraform-vars", "hcl" } })
 target.config()
 
 package.preload["blink.cmp"] = nil
@@ -43,6 +44,27 @@ assert(
 )
 for _, server in ipairs(setup_opts.ensure_installed) do
   assert(server:match("^[%w_]+@v?%d[%d%.%-]*$"), "default LSP must pin an exact version: " .. server)
+end
+
+assert(setup_opts.automatic_enable, "Mason must enable installed servers")
+assert(vim.deep_equal(vim.lsp.config.terraformls.filetypes, { "terraform", "terraform-vars", "hcl", "tf" }),
+  "terraformls must support tf and preserve configured filetypes")
+
+local install_args
+vim.api.nvim_create_user_command("LspInstall", function(opts)
+  install_args = opts.args
+end, { nargs = "*" })
+vim.g.mapleader = " "
+for _, key in ipairs(target.keys) do
+  if key[1] == "<leader>li" then
+    vim.keymap.set("n", key[1], key[2])
+  end
+end
+for ft, expected in pairs({ go = "", tf = "terraform", ["terraform-vars"] = "" }) do
+  vim.bo.filetype = ft
+  install_args = nil
+  vim.api.nvim_feedkeys(" li", "mx", false)
+  assert(install_args == expected, "unexpected :LspInstall arguments for " .. ft .. ": " .. tostring(install_args))
 end
 
 print("LSP Mason setup: OK")
