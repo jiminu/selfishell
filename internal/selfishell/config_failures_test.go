@@ -143,6 +143,94 @@ func TestManagedMalformedLateStateStopsUninstallBeforeRemoval(t *testing.T) {
 	blockEqual(t, paths.State+"/configured", []byte("1\n"))
 }
 
+func uninstallRelease(t *testing.T, paths managed.Paths) string {
+	t.Helper()
+	release := paths.Data + "/releases/1.0.0"
+	blockWrite(t, release+"/bin/selfishell", []byte("fixture CLI"))
+	if err := os.Symlink("releases/1.0.0", paths.Data+"/current"); err != nil {
+		t.Fatal(err)
+	}
+	return release
+}
+
+func TestUninstallPreflightsSetupState(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	root, home, paths := blockHome(t, &env, "ubuntu")
+	blockOK(t, env, root, "install", "--skip-packages", "--yes")
+	release := uninstallRelease(t, paths)
+	loader := blockRead(t, home+"/.zshrc")
+	marker := paths.State + "/configured"
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	blockWrite(t, marker+"/personal", []byte("keep"))
+	choices := []string{paths.State + "/ghostty", paths.State + "/windows-terminal.json"}
+	for _, path := range choices {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(home+"/.zshrc", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"uninstall", "--restore", "--dry-run"},
+		{"uninstall", "--restore", "--yes"},
+		{"uninstall", "--restore", "--purge", "--yes"},
+	} {
+		code, _, stderr := blockRun(t, env, release, "", args...)
+		if code != 1 || !strings.Contains(stderr, marker) {
+			t.Fatalf("%v: %d %q", args, code, stderr)
+		}
+		for _, path := range choices {
+			if !strings.Contains(stderr, path) {
+				t.Fatalf("%v did not report %s: %q", args, path, stderr)
+			}
+			if target, err := os.Readlink(path); err != nil || target != home+"/.zshrc" {
+				t.Fatalf("replaced link changed: %q %v", target, err)
+			}
+		}
+		blockEqual(t, marker+"/personal", []byte("keep"))
+		blockEqual(t, home+"/.zshrc", loader)
+		blockEqual(t, release+"/bin/selfishell", []byte("fixture CLI"))
+	}
+}
+
+func TestUninstallSetupStateRemovalFailureStopsPurgeAndCanRetry(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("directory permission failure requires an unprivileged process")
+	}
+	var env process.Environment
+	root, _, paths := blockHome(t, &env, "ubuntu")
+	blockOK(t, env, root, "install", "--skip-packages", "--yes")
+	release := uninstallRelease(t, paths)
+	// Resource records can be removed, but the final setup files cannot.
+	if err := os.Chmod(paths.State, 0500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(paths.State, 0700) })
+	for _, args := range [][]string{{"uninstall", "--yes"}, {"uninstall", "--purge", "--yes"}} {
+		code, out, stderr := blockRun(t, env, release, "", args...)
+		if code != 1 || !strings.Contains(stderr, paths.State+"/ghostty") || !strings.Contains(stderr, "retry") ||
+			strings.Contains(out, "Selfishell configuration uninstalled.") {
+			t.Fatalf("%v: %d %q %q", args, code, out, stderr)
+		}
+		blockEqual(t, paths.State+"/configured", []byte("1\n"))
+		blockEqual(t, release+"/bin/selfishell", []byte("fixture CLI"))
+	}
+	if err := os.Chmod(paths.State, 0700); err != nil {
+		t.Fatal(err)
+	}
+	blockOK(t, env, release, "uninstall", "--purge", "--yes")
+	for _, path := range []string{paths.State + "/ghostty", paths.State + "/configured", release} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("retry left %s: %v", path, err)
+		}
+	}
+}
+
 func TestManagedEditedLoaderMarkerSurvivesBothOperations(t *testing.T) {
 	t.Parallel()
 	var env process.Environment
