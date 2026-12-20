@@ -22,10 +22,16 @@ return {
     cmd = {
       "LspInstall",
       "LspUninstall",
-      "LspSetup",
     },
     keys = {
-      { "<leader>li", "<cmd>LspSetup<CR>", desc = "Install LSP for filetype" },
+      {
+        "<leader>li",
+        function()
+          -- Mason lists Terraform servers under `terraform` and has no `tf` entry.
+          vim.cmd(vim.bo.filetype == "tf" and "LspInstall terraform" or "LspInstall")
+        end,
+        desc = "Install LSP for filetype",
+      },
     },
     dependencies = {
       plugin("mason-org/mason.nvim"),
@@ -37,34 +43,18 @@ return {
         capabilities = require("blink.cmp").get_lsp_capabilities(),
       })
 
-      -- Neovim can detect .tf files as `tf`; preserve nvim-lspconfig's
-      -- defaults and append `tf` when absent.
-      local ok_tf, terraform_cfg = pcall(function()
-        return vim.lsp.config.terraformls
-      end)
-      local terraform_fts = vim.deepcopy(
-        (ok_tf and type(terraform_cfg) == "table" and terraform_cfg.filetypes)
-          or { "terraform", "terraform-vars" }
-      )
-      if not vim.list_contains(terraform_fts, "tf") then
-        table.insert(terraform_fts, "tf")
+      -- Extend terraformls to cover .tf files that Neovim detects as `tf`.
+      local terraform = vim.lsp.config.terraformls
+      if terraform and terraform.filetypes and not vim.list_contains(terraform.filetypes, "tf") then
+        local filetypes = vim.deepcopy(terraform.filetypes)
+        table.insert(filetypes, "tf")
+        vim.lsp.config("terraformls", { filetypes = filetypes })
       end
-      vim.lsp.config("terraformls", {
-        filetypes = terraform_fts,
+
+      require("mason-lspconfig").setup({
+        ensure_installed = languages.lsp,
+        automatic_enable = true,
       })
-
-      local ok_mason, mason_err = pcall(function()
-        require("mason-lspconfig").setup({
-          ensure_installed = languages.lsp,
-          automatic_enable = true,
-        })
-      end)
-
-      require("config.lsp").setup()
-
-      if not ok_mason then
-        error(mason_err, 0)
-      end
     end,
   }),
 }
