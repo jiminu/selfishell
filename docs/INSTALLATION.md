@@ -413,6 +413,13 @@ If a recorded backup is missing, `--restore` also stops before removal. Return
 the backup to the reported path and retry, or omit `--restore` to remove the
 managed configuration without restoring backups.
 
+Uninstall checks `configured`, `ghostty`, and `windows-terminal.json` under
+`${XDG_STATE_HOME:-$HOME/.local/state}/selfishell`. It reports every path
+replaced by a directory, symlink, or other non-regular file and stops before
+removing anything. Move those items to a safe location before retrying.
+If Selfishell cannot delete a setup file, it stops before purging the CLI.
+Fix the reported problem and rerun the same uninstall command.
+
 If restoration is interrupted, rerun `selfishell uninstall --restore` with the
 same or a newer CLI. A path already restored is left untouched, including any
 subsequent personal edits. Finish this recovery before installing again. A

@@ -37,6 +37,14 @@ func (c CLI) uninstallConfig(restore, purge, dry bool) error {
 	}
 	m := c.managedLifecycle(paths, dry, false)
 	failed := false
+	// Keep the setup marker until both terminal choices have been removed.
+	setupFiles := []string{paths.State + "/ghostty", paths.State + "/windows-terminal.json", paths.State + "/configured"}
+	for _, path := range setupFiles {
+		if err := removeSetupFile(path, true); err != nil {
+			c.error(err.Error())
+			failed = true
+		}
+	}
 	distro := c.Env.Get("WSL_DISTRO_NAME")
 	if err := terminal.RemoveFragment(&m, paths, distro, true); err != nil {
 		c.error(err.Error())
@@ -69,9 +77,11 @@ func (c CLI) uninstallConfig(restore, purge, dry bool) error {
 		}
 		return nil
 	}
-	os.Remove(paths.State + "/configured")
-	os.Remove(paths.State + "/ghostty")
-	os.Remove(paths.State + "/windows-terminal.json")
+	for _, path := range setupFiles {
+		if err := removeSetupFile(path, false); err != nil {
+			return fmt.Errorf("Uninstall was incomplete; preserved remaining state for a retry: %w", err)
+		}
+	}
 	for _, dir := range managedDirectories(resources, paths) {
 		syscall.Rmdir(dir)
 	}
@@ -81,6 +91,23 @@ func (c CLI) uninstallConfig(restore, purge, dry bool) error {
 	fmt.Fprintln(c.Out, "Selfishell configuration uninstalled.")
 	fmt.Fprintln(c.Out, "The Selfishell CLI is still installed.")
 	fmt.Fprintln(c.Out, "Run 'selfishell uninstall --purge' to also remove the CLI, releases, cache, and configuration state.")
+	return nil
+}
+
+func removeSetupFile(path string, preflight bool) error {
+	info, present, err := managed.Exists(path)
+	if err != nil || !present {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("Cannot remove %s because it is not a regular setup state file.", path)
+	}
+	if preflight {
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 
