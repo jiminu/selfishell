@@ -309,6 +309,9 @@ function M.refresh()
 end
 
 function M.setup()
+  -- Configuration-only updates can leave Neovim 0.12 without CmdAtom.
+  if vim.fn.exists("##CmdAtom") == 0 then return end
+
   local group = api.nvim_create_augroup("SelfishellMarkdownTables", { clear = true })
   api.nvim_create_autocmd("CursorMoved", {
     group = group,

@@ -156,8 +156,9 @@ adapter installation, shortcuts, language-specific setup and personal settings.
 
 ### Editor behavior
 
-Press `Space u w` to toggle line wrapping in the current window. In Markdown
-previews, wide tables wrap within cells and keep short columns compact.
+Press `Space u w` to toggle line wrapping in the current window. In Neovim
+0.13 and later, wide Markdown tables wrap within cells in the preview and
+keep short columns compact.
 Horizontal lines separate rows. Use `j` and `k` to move between rows.
 The preview scrolls to show wrapped text, including the last row at the end
 of a file. Use `Ctrl+f` and `Ctrl+b` to read a page at a time.

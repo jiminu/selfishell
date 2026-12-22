@@ -37,4 +37,11 @@ vim.bo.filetype = "lua"
 assert(indent.filter(0) == true, "Indent rendering incorrectly excluded an ordinary buffer")
 assert(indent.scope.filter(0) == true, "Scope detection incorrectly excluded an ordinary buffer")
 
+-- A configuration-only update can leave Neovim 0.12 without CmdAtom.
+local exists = vim.fn.exists
+vim.fn.exists = function(name) return name == "##CmdAtom" and 0 or exists(name) end
+local renderers = require("config.markdown_table").setup()
+vim.fn.exists = exists
+assert(not renderers, "Keep Markview's default renderer without CmdAtom")
+
 print("pinned plugin specs: OK")
