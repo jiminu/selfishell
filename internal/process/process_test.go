@@ -256,9 +256,29 @@ func TestCurlRetryReplacesPartialResponse(t *testing.T) {
 	}))
 	defer server.Close()
 	var out bytes.Buffer
-	code, err := (Process{Inherit: env, Out: &out, Err: io.Discard}).Curl(context.Background(), "metadata", server.URL+"/VERSION")
+	p := Process{Inherit: env, Out: &out, Err: io.Discard}
+	code, err := p.Curl(context.Background(), "metadata", server.URL+"/VERSION")
 	if code != 0 || err != nil || out.String() != body || requests.Load() != 2 {
 		t.Fatalf("code=%d err=%v out=%q requests=%d", code, err, out.String(), requests.Load())
+	}
+	requests.Store(0)
+	data, err := p.CurlMetadata(context.Background(), server.URL+"/VERSION")
+	if err != nil || string(data) != body || requests.Load() != 2 {
+		t.Fatalf("in-memory retry: err=%v data=%q requests=%d", err, data, requests.Load())
+	}
+}
+
+func TestCurlMetadataRejectsInvalidResponse(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	if err := testutil.WriteFile(home+"/curl", []byte("#!/bin/sh\nprintf '1.2.3\\n%s' \"$STATS\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, stats := range []string{"404 5", "200 6", "200 -1", "200 invalid", ""} {
+		p := Process{Env: []string{"HOME=" + home, "PATH=" + home, "STATS=" + stats}}
+		if data, err := p.CurlMetadata(context.Background(), "https://example.invalid"); err == nil || data != nil {
+			t.Fatalf("accepted %q: %q", stats, data)
+		}
 	}
 }
 

@@ -220,9 +220,7 @@ func (p Process) LookPath(name string) (string, error) {
 	return "", fmt.Errorf("%w: %s", exec.ErrNotFound, name)
 }
 
-// Curl retains the existing transport, proxy environment and local-file behavior.
-// Callers select and verify a temporary destination before activating a download.
-func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, error) {
+func (p Process) curlPolicy(mode string) ([]string, error) {
 	env := p.Environment()
 	connect := env.Default("SELFISHELL_CURL_CONNECT_TIMEOUT", "10")
 	limit := env.Default("SELFISHELL_CURL_LOW_SPEED_LIMIT", "1024")
@@ -230,7 +228,7 @@ func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, er
 	maximum := env.Default("SELFISHELL_CURL_METADATA_MAX_TIME", "15")
 	for _, value := range []string{connect, limit, duration, maximum} {
 		if value == "0" || strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			return 2, fmt.Errorf("Selfishell curl timeout and speed settings must be positive integers.")
+			return nil, fmt.Errorf("Selfishell curl timeout and speed settings must be positive integers.")
 		}
 	}
 	// Same bounded retry as install.sh: timeouts and HTTP 408/429/5xx only, and
@@ -241,7 +239,17 @@ func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, er
 		policy = append(policy, "--max-time", maximum)
 	case "transfer":
 	default:
-		return 2, fmt.Errorf("Unknown Selfishell curl mode: %s", mode)
+		return nil, fmt.Errorf("Unknown Selfishell curl mode: %s", mode)
+	}
+	return policy, nil
+}
+
+// Curl retains the existing transport, proxy environment and local-file behavior.
+// Callers select and verify a temporary destination before activating a download.
+func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, error) {
+	policy, err := p.curlPolicy(mode)
+	if err != nil {
+		return 2, err
 	}
 	policy = append(policy, "--write-out", "%{http_code}")
 	policy = append(policy, args...)

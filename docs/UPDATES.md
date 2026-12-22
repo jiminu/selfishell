@@ -24,6 +24,8 @@ modified managed file or block, see
 
 Add `--yes` for non-interactive confirmation or `--dry-run` to preview the
 selected phases without changing tools, configuration, or the active release.
+CLI previews without an explicit version still look up the latest release over
+the network. Version and tag lookups run in memory without temporary files.
 When the CLI would change, the tools preview uses the running release's manifest;
 the actual update uses the downloaded target release. The preview identifies
 this limitation and does not download that release's configuration.
