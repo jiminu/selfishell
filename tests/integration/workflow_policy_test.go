@@ -585,50 +585,49 @@ func TestGoSecurityTargetsAndFailure(t *testing.T) {
 		t.Fatal("scheduled security scanning must not add work to ordinary PR/push CI")
 	}
 	block := policyRun(t, policyStep(t, policyJob(t, jobs, "vulnerabilities"), "Check supported targets"))
-	for _, scenario := range []string{"success", "first", "multiple"} {
-		t.Run(scenario, func(t *testing.T) {
+	targets := []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"}
+	for _, tc := range []struct {
+		name       string
+		failures   map[string]int
+		wantStatus int
+	}{
+		{"success", nil, 0},
+		{"first", map[string]int{"linux/amd64": 3}, 3},
+		{"multiple", map[string]int{"linux/arm64": 1, "darwin/amd64": 3}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			home := t.TempDir()
 			scanner := filepath.Join(home, "go-security-bin/govulncheck")
-			policyWrite(t, scanner, `#!/bin/sh
+			nativeWrite(t, scanner, `#!/bin/sh
 printf '%s/%s %s %s\n' "$GOOS" "$GOARCH" "$CGO_ENABLED" "$*" >>"$SCAN_LOG"
-case "$SCENARIO:$GOOS/$GOARCH" in
-  first:linux/amd64) exit 3 ;;
-  multiple:linux/arm64) exit 1 ;;
-  multiple:darwin/amd64) exit 3 ;;
-esac
-`)
-			if err := os.Chmod(scanner, 0700); err != nil {
-				t.Fatal(err)
+result="$RUNNER_TEMP/$GOOS/$GOARCH"
+if [ -f "$result" ]; then exit "$(cat "$result")"; fi
+`, 0700)
+			for target, code := range tc.failures {
+				policyWrite(t, filepath.Join(home, target), fmt.Sprint(code))
 			}
 			log := filepath.Join(home, "scans")
 			summary := filepath.Join(home, "summary")
-			env := append(policyEnv(home), "RUNNER_TEMP="+home, "SCAN_LOG="+log, "GITHUB_STEP_SUMMARY="+summary, "SCENARIO="+scenario)
+			env := append(policyEnv(home), "RUNNER_TEMP="+home, "SCAN_LOG="+log, "GITHUB_STEP_SUMMARY="+summary)
 			got, err := runCommandIn(home, home, []string{"/bin/bash", "-e", "-o", "pipefail", "-c", block}, nil, env, 5*time.Second)
-			wantStatus := 0
-			want := "linux/amd64 0 ./...\nlinux/arm64 0 ./...\ndarwin/amd64 0 ./...\ndarwin/arm64 0 ./...\n"
-			failures := map[string]int{}
-			switch scenario {
-			case "first":
-				failures["linux/amd64"] = 3
-				wantStatus = 3
-			case "multiple":
-				failures["linux/arm64"], failures["darwin/amd64"] = 1, 3
-				wantStatus = 1
+			if err != nil || got.Status != tc.wantStatus {
+				t.Fatalf("scan status=%d want=%d err=%v stderr=%s", got.Status, tc.wantStatus, err, got.Stderr)
 			}
-			data, readErr := os.ReadFile(log)
-			if err != nil || got.Status != wantStatus || readErr != nil || string(data) != want {
-				t.Fatalf("scan status=%d want=%d err=%v log=%q read=%v", got.Status, wantStatus, err, data, readErr)
-			}
+			var wantLog string
 			results := string(readBytes(t, summary))
-			for _, target := range []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"} {
+			for _, target := range targets {
+				wantLog += target + " 0 ./...\n"
 				result := "Passed"
-				if code := failures[target]; code != 0 {
+				if code := tc.failures[target]; code != 0 {
 					result = fmt.Sprintf("Failed (exit %d)", code)
 				}
 				if !strings.Contains(results, "| "+target+" | "+result+" |") {
 					t.Fatalf("wrong result for %s: %q", target, results)
 				}
+			}
+			if data := string(readBytes(t, log)); data != wantLog {
+				t.Fatalf("unexpected scan log %q, want %q", data, wantLog)
 			}
 		})
 	}

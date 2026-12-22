@@ -85,20 +85,15 @@ func curlOutput(args []string) ([]string, string) {
 func (p Process) curlAttempts(ctx context.Context, policy, args []string, memory bool) ([]byte, int, error) {
 	policy = append(policy, "--write-out", `\n%{http_code} %header{retry-after}`)
 	policy = append(policy, args...)
-	// The dependency updater passes a private GitHub header through stdin.
-	// Replay it on a retry without putting credentials in the argument list.
+
+	needsInput := slices.Contains(args, "@-")
 	var input io.ReadSeeker
 	var offset int64
-	needsInput := slices.Contains(args, "@-")
 	if needsInput {
-		input, _ = p.In.(io.ReadSeeker)
-		if input != nil {
-			var err error
-			if offset, err = input.Seek(0, io.SeekCurrent); err != nil {
-				input = nil
-			}
-		}
+		input, offset = seekableInput(p.In)
 	}
+	canReplay := !needsInput || input != nil
+
 	compact := p.Progress != nil && p.Progress.Compact() && !p.Foreground
 	if compact {
 		out, stderr := p.Progress.Streams()
@@ -125,7 +120,7 @@ func (p Process) curlAttempts(ctx context.Context, policy, args []string, memory
 			}
 		}
 		delay := retryDelay(code, status, attempt, after)
-		if err != nil || delay == 0 || !time.Now().Add(delay).Before(deadline) || (needsInput && input == nil) {
+		if err != nil || !canReplay || delay == 0 || !time.Now().Add(delay).Before(deadline) {
 			if compact {
 				p.Progress.Pause()
 			}
@@ -145,6 +140,17 @@ func (p Process) curlAttempts(ctx context.Context, policy, args []string, memory
 			}
 		}
 	}
+}
+
+// Save the position of the dependency updater's private header for retries.
+// A pipe may implement io.ReadSeeker but fail the seek.
+func seekableInput(r io.Reader) (io.ReadSeeker, int64) {
+	if input, ok := r.(io.ReadSeeker); ok {
+		if pos, err := input.Seek(0, io.SeekCurrent); err == nil {
+			return input, pos
+		}
+	}
+	return nil, 0
 }
 
 func curlResponse(data []byte) (body []byte, status int, after string) {

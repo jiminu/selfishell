@@ -325,11 +325,9 @@ func TestCurlRejectsHTTPFailureWithSuccessfulExit(t *testing.T) {
 	home := t.TempDir()
 	// macOS curl 8.14.1 can report an HTTP failure but exit zero with --retry.
 	if err := testutil.WriteFile(home+"/curl", []byte(`#!/bin/sh
-while [ "$#" -gt 0 ]; do
-    if [ "$1" = --write-out ]; then printf 404; fi
-    shift
+for arg do
+    if [ "$arg" = --write-out ]; then printf 404; fi
 done
-exit 0
 `), 0700); err != nil {
 		t.Fatal(err)
 	}

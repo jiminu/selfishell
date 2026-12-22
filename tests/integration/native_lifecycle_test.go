@@ -117,12 +117,9 @@ func smokePrebuiltArchive(t *testing.T, dir, version string) {
 	requireAbsent(t, filepath.Join(f.home, ".config/selfishell"))
 	requireContains(t, f.cliRun(t, "version").Stdout, "selfishell "+version+"\n")
 	// Guard every system/package/login command even though this flow requests --skip-packages.
-	bin := filepath.Join(f.home, "fakebin")
-	mustFS(t, os.Mkdir(bin, 0700))
 	for _, name := range []string{"apt-get", "apt", "brew", "sudo", "chsh"} {
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nprintf '%s\\n' called >>\"$HOME/system-command-called\"\nexit 70\n"), 0755))
+		f.stub(t, name, "#!/bin/sh\nprintf '%s\\n' called >>\"$HOME/system-command-called\"\nexit 70\n")
 	}
-	f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 	setupAndCheck(t, f, version, original)
 	if got := string(readBytes(t, filepath.Join(f.home, ".local/state/selfishell/resources/user-zshrc.state"))); !strings.HasPrefix(got, "3\n") {
 		t.Fatalf("state is not v3: %q", got)

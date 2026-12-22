@@ -121,7 +121,7 @@ func newBootstrapFixture(t *testing.T, versions ...string) *bootstrapFixture {
 		"SELFISHELL_TEST_OS_RELEASE_FILE=" + osRelease, "SELFISHELL_TEST_PROC_VERSION_FILE=" + osRelease,
 		"MISE_DATA_DIR=" + home + "/mise/data", "MISE_CACHE_DIR=" + home + "/mise/cache", "MISE_CONFIG_DIR=" + home + "/mise/config", "MISE_STATE_DIR=" + home + "/mise/state",
 		"MISE_OFFLINE=1", "SELFISHELL_ROOT=" + filepath.Join(home, "hostile-root"),
-		"PATH=" + f.systembin,
+		"PATH=" + filepath.Join(home, "fakebin") + ":" + f.systembin,
 	}
 	for _, name := range []string{"go", "gcc", "cc", "clang", "apt-get", "brew", "sudo", "chsh"} {
 		if path, err := resolveCommand(name, f.env); err == nil {
@@ -133,6 +133,12 @@ func newBootstrapFixture(t *testing.T, versions ...string) *bootstrapFixture {
 	}
 	return f
 }
+
+func (f *bootstrapFixture) stub(t *testing.T, name, script string) {
+	t.Helper()
+	nativeWrite(t, filepath.Join(f.home, "fakebin", name), script, 0755)
+}
+
 func (f *bootstrapFixture) addVersion(t *testing.T, version string) {
 	t.Helper()
 	assets := nativeVersionAssets(t, version, false)
@@ -419,10 +425,7 @@ func TestNativeBootstrapMetadataAndPolicy(t *testing.T) {
 	t.Run("curl policy", func(t *testing.T) {
 		f := newBootstrapFixture(t, nativeArchiveVersion)
 		f.latest(t, nativeArchiveVersion)
-		bin := filepath.Join(f.home, "fakebin")
-		mustFS(t, os.Mkdir(bin, 0700))
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$HOME/curl-calls\"\nexec /usr/bin/curl \"$@\"\n"), 0755))
-		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+		f.stub(t, "curl", "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$HOME/curl-calls\"\nexec /usr/bin/curl \"$@\"\n")
 		requireOK(t, f.run(t))
 		calls := string(readBytes(t, filepath.Join(f.home, "curl-calls")))
 		for _, s := range []string{"--connect-timeout 10", "--speed-limit 1024", "--speed-time 30", "--max-time 15", "--retry 0"} {
@@ -536,10 +539,8 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		f.latest(t, nativeArchiveVersion)
 		server := f.serveHTTP(t, "", nil)
 		// Reproduce the macOS curl --retry exit status on every platform.
-		bin := t.TempDir()
 		script := "#!/bin/sh\n\"$HOME/systembin/curl\" \"$@\" || [ \"$?\" = 22 ]\n"
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
-		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+		f.stub(t, "curl", script)
 		got := f.run(t, "--version", "9.9.9")
 		requireExit(t, got, 1)
 		url := server.url + "/download/v9.9.9/" + hostArchive("9.9.9")
@@ -565,14 +566,11 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("retry schedule %d %s", tc.code, tc.status), func(t *testing.T) {
 			f := newBootstrapFixture(t)
-			bin := filepath.Join(f.home, "fakebin")
-			mustFS(t, os.Mkdir(bin, 0700))
 			script := fmt.Sprintf("#!/bin/sh\necho '%s'\nexit %d\n", tc.status, tc.code)
-			mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
-			mustFS(t, testutil.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\necho \"$1\" >>\"$HOME/delays\"\n"), 0755))
+			f.stub(t, "curl", script)
+			f.stub(t, "sleep", "#!/bin/sh\necho \"$1\" >>\"$HOME/delays\"\n")
 			delays := filepath.Join(f.home, "delays")
 			mustFS(t, testutil.WriteFile(delays, nil, 0600))
-			f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 			requireExit(t, f.run(t, "--version", nativeArchiveVersion), 1)
 			if got := string(readBytes(t, delays)); got != tc.delays {
 				t.Fatalf("retry delays %q, want %q", got, tc.delays)
@@ -581,12 +579,9 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 	}
 	t.Run("latest discovery reports curl error", func(t *testing.T) {
 		f := newBootstrapFixture(t)
-		bin := filepath.Join(f.home, "fakebin")
-		mustFS(t, os.Mkdir(bin, 0700))
 		script := "#!/bin/sh\necho 'Warning: Transient problem. Will retry.' >&2\necho 'curl: (5) Could not resolve proxy: proxy.invalid' >&2\nexit 5\n"
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\nexit 0\n"), 0755))
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
-		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+		f.stub(t, "sleep", "#!/bin/sh\nexit 0\n")
+		f.stub(t, "curl", script)
 		got := f.run(t)
 		requireExit(t, got, 1)
 		requireContains(t, got.Stderr, "Unable to determine the latest Selfishell release: curl: (5) Could not resolve proxy: proxy.invalid. Use --version VERSION to select one.")
@@ -716,11 +711,9 @@ func TestNativeBootstrapActivationFailure(t *testing.T) {
 			} else if kind == "replaced link" {
 				mustFS(t, os.Symlink("/personal", personal))
 			}
-			bin := filepath.Join(f.home, "fakebin")
-			mustFS(t, os.Mkdir(bin, 0700))
 			mv, err := exec.LookPath("mv")
 			mustFS(t, err)
-			mustFS(t, testutil.WriteFile(filepath.Join(bin, "mv"), []byte(`#!/bin/bash
+			f.stub(t, "mv", `#!/bin/bash
 for destination; do :; done
 if [[ "$destination" == "$SELFISHELL_FAIL_CURRENT" ]]; then
   if [[ "$SELFISHELL_FAILURE_KIND" == replaced* && -L "$SELFISHELL_FAIL_PREVIOUS" && "$(readlink "$SELFISHELL_FAIL_PREVIOUS")" == "$SELFISHELL_OLD_CURRENT" ]]; then
@@ -733,8 +726,8 @@ if [[ "$SELFISHELL_FAILURE_KIND" == "restoration failure" && "$destination" == "
   exit 74
 fi
 exec "$SELFISHELL_REAL_MV" "$@"
-`), 0755))
-			f.env = append(f.env, "PATH="+bin+":"+f.systembin, "SELFISHELL_REAL_MV="+mv,
+`)
+			f.env = append(f.env, "SELFISHELL_REAL_MV="+mv,
 				"SELFISHELL_FAIL_CURRENT="+filepath.Join(f.share, "current"), "SELFISHELL_FAIL_PREVIOUS="+previous,
 				"SELFISHELL_FAILURE_KIND="+kind, "SELFISHELL_OLD_CURRENT=releases/"+currentVersion,
 				"SELFISHELL_OLD_PREVIOUS=releases/"+nativeArchiveVersion, "SELFISHELL_PERSONAL="+personal)
@@ -775,17 +768,12 @@ func TestNativeBootstrapStagingAndTermination(t *testing.T) {
 	t.Parallel()
 	t.Run("termination", func(t *testing.T) {
 		f := newBootstrapFixture(t, nativeArchiveVersion)
-		bin := filepath.Join(f.home, "fakebin")
-		mustFS(t, os.Mkdir(bin, 0700))
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nkill -TERM \"$PPID\"\n"), 0755))
-		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+		f.stub(t, "curl", "#!/bin/sh\nkill -TERM \"$PPID\"\n")
 		requireExit(t, f.run(t, "--version", nativeArchiveVersion), 143)
 		requireAbsent(t, filepath.Join(f.share, "current"))
 	})
 	t.Run("concurrent staging", func(t *testing.T) {
 		f := newBootstrapFixture(t, nativeArchiveVersion)
-		bin := filepath.Join(f.home, "fakebin")
-		mustFS(t, os.Mkdir(bin, 0700))
 		script := `#!/bin/bash
 /usr/bin/tar "$@" || exit
 while (($# > 0)); do
@@ -797,8 +785,7 @@ version="${staging##*/.}"
 version="${version%%.tmp.*}"
 cp -R "$staging" "$releases/$version"
 `
-		mustFS(t, testutil.WriteFile(filepath.Join(bin, "tar"), []byte(script), 0755))
-		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+		f.stub(t, "tar", script)
 		requireOK(t, f.run(t, "--version", nativeArchiveVersion))
 		requireLink(t, filepath.Join(f.share, "current"), "releases/"+nativeArchiveVersion)
 		entries, e := os.ReadDir(filepath.Join(f.share, "releases", nativeArchiveVersion))

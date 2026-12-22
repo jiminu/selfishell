@@ -182,24 +182,19 @@ bootstrap_curl() {
     esac
     ((attempt < 3)) || return "$code"
     delay=$((1 << attempt))
-    if [[ "$after" =~ ^[0-9]+$ ]]; then
-      # Never evaluate arbitrary header text as an arithmetic expression.
-      after="${after#"${after%%[!0]*}"}"
-      after="${after:-0}"
+    local wait_seconds=0 until_epoch
+    if [[ "$after" =~ ^0*([0-9]+)$ ]]; then
+      after="${BASH_REMATCH[1]}"
+      # Reject delays of 100 seconds or more before arithmetic to avoid overflow.
       ((${#after} <= 2)) || return "$code"
-      if ((10#$after > delay)); then
-        delay=$((10#$after))
-      fi
-    elif [[ "$after" == *,*GMT ]]; then
-      local until_epoch
-      if until_epoch="$(LC_ALL=C date -u -j -f '%a, %d %b %Y %T GMT' "$after" +%s 2>/dev/null ||
+      wait_seconds=$((10#$after))
+    elif [[ "$after" == *,*GMT ]] &&
+      until_epoch="$(LC_ALL=C date -u -j -f '%a, %d %b %Y %T GMT' "$after" +%s 2>/dev/null ||
         LC_ALL=C date -u -d "$after" +%s 2>/dev/null)"; then
-        local wait_seconds
-        wait_seconds=$((until_epoch - $(date +%s)))
-        if ((wait_seconds > delay)); then
-          delay=$wait_seconds
-        fi
-      fi
+      wait_seconds=$((until_epoch - $(date +%s)))
+    fi
+    if ((wait_seconds > delay)); then
+      delay=$wait_seconds
     fi
     ((SECONDS + delay < deadline)) || return "$code"
     sleep "$delay" || return "$code"
