@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -217,51 +216,4 @@ func (p Process) LookPath(name string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%w: %s", exec.ErrNotFound, name)
-}
-
-// Curl retains the existing transport, proxy environment and local-file behavior.
-// Callers select and verify a temporary destination before activating a download.
-func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, error) {
-	env := p.Environment()
-	connect := env.Default("SELFISHELL_CURL_CONNECT_TIMEOUT", "10")
-	limit := env.Default("SELFISHELL_CURL_LOW_SPEED_LIMIT", "1024")
-	duration := env.Default("SELFISHELL_CURL_LOW_SPEED_TIME", "30")
-	maximum := env.Default("SELFISHELL_CURL_METADATA_MAX_TIME", "15")
-	for _, value := range []string{connect, limit, duration, maximum} {
-		if value == "0" || strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			return 2, fmt.Errorf("Selfishell curl timeout and speed settings must be positive integers.")
-		}
-	}
-	// Same bounded retry as install.sh: timeouts and HTTP 408/429/5xx only, and
-	// --retry-max-time also caps a server's Retry-After delay.
-	policy := []string{"-fsSL", "--connect-timeout", connect, "--speed-limit", limit, "--speed-time", duration, "--retry", "3", "--retry-max-time", "60"}
-	switch mode {
-	case "metadata":
-		policy = append(policy, "--max-time", maximum)
-	case "transfer":
-	default:
-		return 2, fmt.Errorf("Unknown Selfishell curl mode: %s", mode)
-	}
-	policy = append(policy, args...)
-	if slices.Contains(args, "-o") || slices.Contains(args, "--output") {
-		return p.Run(ctx, "curl", policy...)
-	}
-	// A retry truncates an output file but would append to a partial response
-	// already written to Out, so stage the response and copy it on success.
-	file, err := os.CreateTemp("", "selfishell-curl.")
-	if err != nil {
-		return 1, err
-	}
-	defer os.Remove(file.Name())
-	defer file.Close()
-	staged := p
-	staged.Out = io.Discard
-	code, err := staged.Run(ctx, "curl", append(policy, "-o", file.Name())...)
-	if err != nil || code != 0 || p.Out == nil {
-		return code, err
-	}
-	if _, err := io.Copy(p.Out, file); err != nil {
-		return 1, err
-	}
-	return 0, nil
 }

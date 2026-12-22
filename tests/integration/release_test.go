@@ -290,3 +290,31 @@ func TestContinuationPreservesTerminalOutput(t *testing.T) {
 		t.Fatalf("tty: %d %q %q", got.Status, got.Stdout, got.Stderr)
 	}
 }
+
+func TestUpdateDryRunDiscoversReleaseWithoutTemporaryFiles(t *testing.T) {
+	t.Parallel()
+	cli, err := testCLI(t)
+	mustFS(t, err)
+	home, remote := t.TempDir(), t.TempDir()
+	root, share := installedFixture(t, home, "1.0.0", cli)
+	// Refuse even short-lived files, including staging inside the curl wrapper.
+	env := append(releaseEnv(t, home, remote), "TMPDIR="+root+"/VERSION")
+	for _, fallback := range []bool{false, true} {
+		if fallback {
+			mustFS(t, os.Remove(remote+"/latest/download/VERSION"))
+			mustFS(t, testutil.WriteFile(remote+"/tags.json", []byte(`[{"name":"v2.0.0"}]`), 0600))
+			mustFS(t, os.MkdirAll(remote+"/download/v2.0.0", 0700))
+			mustFS(t, testutil.WriteFile(remote+"/download/v2.0.0/VERSION", []byte("2.0.0\n"), 0600))
+			env = append(env, "SELFISHELL_RELEASE_TAGS_API_URL=file://"+remote+"/tags.json")
+		} else {
+			mustFS(t, os.MkdirAll(remote+"/latest/download", 0700))
+			mustFS(t, testutil.WriteFile(remote+"/latest/download/VERSION", []byte("2.0.0\n"), 0600))
+		}
+		got, err := runCommand(home, []string{root + "/bin/selfishell", "update", "--cli-only", "--dry-run"}, nil, env, 10*time.Second)
+		mustFS(t, err)
+		requireOK(t, got)
+		requireContains(t, got.Stdout, "Would update Selfishell CLI to 2.0.0.")
+		requireLink(t, share+"/current", "releases/1.0.0")
+		requireAbsent(t, share+"/releases/2.0.0")
+	}
+}

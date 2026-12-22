@@ -504,7 +504,10 @@ func TestReleaseFetchUsesMetadataDeadlineOnlyForMetadata(t *testing.T) {
 	fake := home + "/bin"
 	os.Mkdir(fake, 0700)
 	log := home + "/curl-args"
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$CURL_LOG\"\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = '-o' ]; then shift; printf '1.2.3\\n' >\"$1\"; fi\n  shift\ndone\n"
+	script := `#!/bin/sh
+printf '%s\n' "$@" >"$CURL_LOG"
+printf '1.2.3\n\n200 '
+`
 	testutil.WriteFile(fake+"/curl", []byte(script), 0755)
 	op := Operation{Process: process.Process{Env: append(env.List(), "PATH="+fake+":/usr/bin:/bin", "CURL_LOG="+log)}}
 	if got, err := op.Latest(context.Background()); err != nil || got != "1.2.3" {
@@ -514,7 +517,7 @@ func TestReleaseFetchUsesMetadataDeadlineOnlyForMetadata(t *testing.T) {
 	if !strings.Contains(string(args), "--max-time\n7\n") {
 		t.Fatalf("metadata omitted deadline: %q", args)
 	}
-	if err := op.fetch(context.Background(), "transfer", "file://fixture", home+"/transfer"); err != nil {
+	if err := op.fetch(context.Background(), "file://fixture", home+"/transfer"); err != nil {
 		t.Fatal(err)
 	}
 	args, _ = os.ReadFile(log)

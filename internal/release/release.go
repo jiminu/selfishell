@@ -129,13 +129,8 @@ func releaseRootURL(env process.Environment) string {
 	return officialReleaseRoot
 }
 
-func (o Operation) fetch(ctx context.Context, mode, url, destination string, headers ...string) error {
-	args := []string{}
-	for _, h := range headers {
-		args = append(args, "-H", h)
-	}
-	args = append(args, url, "-o", destination)
-	code, err := o.Process.Curl(ctx, mode, args...)
+func (o Operation) fetch(ctx context.Context, url, destination string) error {
+	code, err := o.Process.Curl(ctx, "transfer", url, "-o", destination)
 	if err != nil {
 		return err
 	}
@@ -149,18 +144,9 @@ func (o Operation) fetch(ctx context.Context, mode, url, destination string, hea
 // VERSION asset, else from the newest tag, whose VERSION asset must agree.
 func (o Operation) Latest(ctx context.Context) (string, error) {
 	root := releaseRootURL(o.Process.Environment())
-	dir, err := os.MkdirTemp("", "selfishell-release-metadata.")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(dir)
-	versionFile := dir + "/VERSION"
-	if err = o.fetch(ctx, "metadata", root+"/latest/download/VERSION", versionFile); err == nil {
-		data, e := os.ReadFile(versionFile)
-		if e == nil {
-			if v, ok := parseReleaseVersion(data); ok {
-				return v, nil
-			}
+	if data, err := o.Process.CurlMetadata(ctx, root+"/latest/download/VERSION"); err == nil {
+		if v, ok := parseReleaseVersion(data); ok {
+			return v, nil
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -173,18 +159,15 @@ func (o Operation) Latest(ctx context.Context) (string, error) {
 	if api == "" {
 		api = "https://api.github.com/repos/jiminu/selfishell/tags?per_page=1"
 	}
-	tags := dir + "/tags.json"
-	if err = o.fetch(ctx, "metadata", api, tags, "Accept: application/vnd.github+json", "X-GitHub-Api-Version: 2022-11-28"); err != nil {
+	tags, err := o.Process.CurlMetadata(ctx, api, "Accept: application/vnd.github+json", "X-GitHub-Api-Version: 2022-11-28")
+	if err != nil {
 		return "", err
 	}
 	version, err := releaseTagVersion(tags)
 	if err != nil {
 		return "", err
 	}
-	if err = o.fetch(ctx, "metadata", root+"/download/v"+version+"/VERSION", versionFile); err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(versionFile)
+	data, err := o.Process.CurlMetadata(ctx, root+"/download/v"+version+"/VERSION")
 	if err != nil {
 		return "", err
 	}
@@ -201,11 +184,7 @@ func parseReleaseVersion(data []byte) (string, bool) {
 	return s, ValidVersion(s)
 }
 
-func releaseTagVersion(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
+func releaseTagVersion(data []byte) (string, error) {
 	var tags []struct {
 		Name string `json:"name"`
 	}
@@ -460,10 +439,10 @@ func (o Operation) Install(ctx context.Context, version string) (string, error) 
 	root := releaseRootURL(o.Process.Environment()) + "/download/v" + version
 	archive := download + "/" + name
 	checksums := download + "/SHA256SUMS"
-	if err := o.fetch(ctx, "transfer", root+"/"+name, archive); err != nil {
+	if err := o.fetch(ctx, root+"/"+name, archive); err != nil {
 		return "", err
 	}
-	if err := o.fetch(ctx, "transfer", root+"/SHA256SUMS", checksums); err != nil {
+	if err := o.fetch(ctx, root+"/SHA256SUMS", checksums); err != nil {
 		return "", err
 	}
 	data, err := os.ReadFile(checksums)

@@ -118,13 +118,6 @@ func (c CLI) diagnosticHeader() {
 	fmt.Fprintf(c.Out, "[CLI] Current: %s | Rollback: %s\n", version, rollbackStatusVersion(c.Root))
 }
 
-// hasConfiguredMarker reports completed setup for diagnostics; only a regular
-// file counts, so a replaced marker path is not mistaken for setup.
-func hasConfiguredMarker(paths managed.Paths) bool {
-	info, err := os.Stat(paths.State + "/configured")
-	return err == nil && info.Mode().IsRegular()
-}
-
 func (c CLI) status(args []string) int {
 	verbose := false
 	for _, arg := range args {
@@ -146,7 +139,7 @@ func (c CLI) status(args []string) int {
 	c.diagnosticHeader()
 	count, intact := 0, 0
 	changedPaths, recordIssues := false, false
-	configured := hasConfiguredMarker(paths)
+	configured, markerErr := configuredMarker(paths)
 	platform := detectPlatform(c.Env)
 	var packages []Package
 	var inventory *ToolInventory
@@ -160,6 +153,12 @@ func (c CLI) status(args []string) int {
 		}
 	}
 	result, installHinted := c.statusSystem(platform, configured, verbose)
+	if markerErr != nil {
+		count++
+		recordIssues = true
+		c.sayDiagnostic("31", "MALFORMED", paths.State+"/configured")
+		result = 1
+	}
 	resources, err := lifecycle.ManagedResources(c.Root, c.Env)
 	if err != nil {
 		return c.diagnosticError(err)

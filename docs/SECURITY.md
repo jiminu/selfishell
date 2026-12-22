@@ -47,8 +47,10 @@ environments.
 
 The Go security workflow runs weekly and on manual dispatch. It uses the pinned
 compiler and `govulncheck` to scan reachable package and standard-library
-vulnerabilities for all four release targets. It runs independently of pull
-request CI. Check its latest result before releasing; a clean scan covers known
+vulnerabilities for all four release targets. A failed scan does not skip later
+targets. The job summary lists each result and the workflow fails if any scan
+fails. It runs independently of pull request CI. Check its latest result before
+releasing. A clean scan covers known
 vulnerabilities and is not a substitute for reviewing lifecycle changes.
 
 Child-command discovery skips relative `PATH` entries. Installer Git commands

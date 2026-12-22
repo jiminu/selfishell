@@ -86,7 +86,7 @@ func TestDirectDownloadPassesProxyAndTransferPolicy(t *testing.T) {
 		t.Fatal(got)
 	}
 	args := strings.Split(strings.TrimSpace(testutil.ReadTestFile(t, home+"/curl-arguments")), "\n")
-	for _, flag := range []string{"--connect-timeout", "--speed-limit", "--speed-time", "--retry", "--retry-max-time"} {
+	for _, flag := range []string{"--connect-timeout", "--speed-limit", "--speed-time", "--retry", "--write-out"} {
 		if !slices.Contains(args, flag) {
 			t.Fatalf("missing %s: %q", flag, args)
 		}

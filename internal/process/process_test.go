@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -256,9 +257,29 @@ func TestCurlRetryReplacesPartialResponse(t *testing.T) {
 	}))
 	defer server.Close()
 	var out bytes.Buffer
-	code, err := (Process{Inherit: env, Out: &out, Err: io.Discard}).Curl(context.Background(), "metadata", server.URL+"/VERSION")
+	p := Process{Inherit: env, Out: &out, Err: io.Discard}
+	code, err := p.Curl(context.Background(), "metadata", server.URL+"/VERSION")
 	if code != 0 || err != nil || out.String() != body || requests.Load() != 2 {
 		t.Fatalf("code=%d err=%v out=%q requests=%d", code, err, out.String(), requests.Load())
+	}
+	requests.Store(0)
+	data, err := p.CurlMetadata(context.Background(), server.URL+"/VERSION")
+	if err != nil || string(data) != body || requests.Load() != 2 {
+		t.Fatalf("in-memory retry: err=%v data=%q requests=%d", err, data, requests.Load())
+	}
+}
+
+func TestCurlMetadataRejectsInvalidResponse(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	if err := testutil.WriteFile(home+"/curl", []byte("#!/bin/sh\nprintf '1.2.3\\n%s' \"$STATS\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, stats := range []string{"404 ", "302 ", "2xx ", "invalid", ""} {
+		p := Process{Env: []string{"HOME=" + home, "PATH=" + home, "STATS=" + stats}}
+		if data, err := p.CurlMetadata(context.Background(), "https://example.invalid"); err == nil || data != nil {
+			t.Fatalf("accepted %q: %q", stats, data)
+		}
 	}
 }
 
@@ -296,5 +317,128 @@ func TestProcessSkipsRelativePATHEntries(t *testing.T) {
 	out.Reset()
 	if code, err := p.Run(context.Background(), "./git"); err != nil || code != 0 || out.String() != "unsafe" {
 		t.Fatalf("explicit relative command: code=%d err=%v output=%q", code, err, out.String())
+	}
+}
+
+func TestCurlRejectsHTTPFailureWithSuccessfulExit(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	// macOS curl 8.14.1 can report an HTTP failure but exit zero with --retry.
+	if err := testutil.WriteFile(home+"/curl", []byte(`#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = --write-out ]; then printf 404; fi
+    shift
+done
+exit 0
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	p := Process{Env: []string{"HOME=" + home, "PATH=" + home}, Out: &out}
+	for _, args := range [][]string{{"https://example.invalid/file"}, {"https://example.invalid/file", "-o", home + "/archive"}} {
+		code, err := p.Curl(context.Background(), "transfer", args...)
+		if code != 22 || err != nil || out.Len() != 0 {
+			t.Fatalf("args=%v code=%d err=%v out=%q", args, code, err, out.String())
+		}
+	}
+}
+
+func TestCurlResponseIntegrity(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	if err := testutil.WriteFile(home+"/.curlrc", []byte("compressed\nretry = 3\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const tags = `[{"name":"v1.2.3"}]`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tags":
+			w.Header().Set("Content-Encoding", "gzip")
+			z := gzip.NewWriter(w)
+			io.WriteString(z, tags)
+			z.Close()
+		case "/truncated":
+			w.Header().Set("Content-Length", "7")
+			io.WriteString(w, "1.2.3")
+		case "/large":
+			w.(http.Flusher).Flush()
+			w.Write(make([]byte, 2<<20))
+		default:
+			io.WriteString(w, "1.2.3")
+		}
+	}))
+	defer server.Close()
+	var out bytes.Buffer
+	p := Process{Env: []string{"HOME=" + home, "PATH=/usr/bin:/bin"}, Out: &out}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	if data, err := p.CurlMetadata(ctx, server.URL+"/tags"); err != nil || string(data) != tags {
+		t.Errorf("compressed tags: %q %v", data, err)
+	}
+	for _, path := range []string{"/truncated", "/large"} {
+		if data, err := p.CurlMetadata(ctx, server.URL+path); err == nil || data != nil || ctx.Err() != nil {
+			t.Errorf("%s: returned %d bytes, err %v context %v", path, len(data), err, ctx.Err())
+		}
+	}
+	if code, err := p.Curl(ctx, "transfer", server.URL+"/truncated"); code != 18 || err != nil || out.Len() != 0 {
+		t.Errorf("truncated transfer: %d %v %q", code, err, out.String())
+	}
+	for _, option := range []string{"-o", "--output"} {
+		out.Reset()
+		if code, err := p.Curl(ctx, "transfer", server.URL, option, "-"); code != 0 || err != nil || out.String() != "1.2.3" {
+			t.Errorf("%s -: %d %v %q", option, code, err, out.String())
+		}
+	}
+}
+
+func TestCurlRetriesWithPrivateInput(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Fixture") != "expected" {
+			http.Error(w, "missing header", 400)
+			return
+		}
+		if requests.Add(1) == 1 {
+			http.Error(w, "busy", 503)
+			return
+		}
+		io.WriteString(w, "success")
+	}))
+	defer server.Close()
+	var out, stderr bytes.Buffer
+	p := Process{Env: []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}, In: strings.NewReader("X-Fixture: expected\n"), Out: &out, Err: &stderr}
+	code, err := p.Curl(t.Context(), "metadata", "-H", "@-", server.URL)
+	if code != 0 || err != nil || out.String() != "success" || stderr.Len() != 0 || requests.Load() != 2 {
+		t.Fatalf("code=%d err=%v out=%q stderr=%q requests=%d", code, err, out.String(), stderr.String(), requests.Load())
+	}
+}
+
+func TestCurlRetryBudget(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		code, status, attempt int
+		after                 string
+		want                  time.Duration
+	}{
+		{22, 429, 0, "5", 5 * time.Second},
+		{22, 429, 0, "005", 5 * time.Second},
+		{22, 429, 0, "bad, date GMT", time.Second},
+		{5, 0, 0, "", time.Second},
+		{6, 0, 1, "", 2 * time.Second},
+		{22, 503, 1, "1", 2 * time.Second},
+		{28, 200, 2, "", 4 * time.Second},
+		{22, 408, 3, "", 0},
+		{22, 500, 0, "120", 0},
+		{22, 404, 0, "", 0},
+		{18, 200, 0, "", 0},
+	} {
+		if got := retryDelay(tc.code, tc.status, tc.attempt, tc.after); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
+	}
+	after := time.Now().UTC().Add(2 * time.Minute).Format(http.TimeFormat)
+	if got := retryDelay(22, 429, 0, after); got < time.Minute {
+		t.Errorf("Retry-After %q should exceed the retry budget, got %s", after, got)
 	}
 }

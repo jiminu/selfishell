@@ -148,13 +148,13 @@ bootstrap_curl() {
   local arguments=()
   shift
 
-  # --retry covers only timeouts and HTTP 408, 429, 500, 502, 503 and 504;
-  # --retry-max-time also caps a server's Retry-After delay.
+  # curl 8.14.1 can return success for truncated files with built-in retries.
+  # Override any .curlrc retry count and check each attempt ourselves.
   arguments=(
     --connect-timeout "$SELFISHELL_CURL_CONNECT_TIMEOUT"
     --speed-limit "$SELFISHELL_CURL_LOW_SPEED_LIMIT"
     --speed-time "$SELFISHELL_CURL_LOW_SPEED_TIME"
-    --retry 3 --retry-max-time 60
+    --retry 0
   )
   case "$mode" in
     metadata) arguments+=(--max-time "$SELFISHELL_CURL_METADATA_MAX_TIME") ;;
@@ -165,7 +165,46 @@ bootstrap_curl() {
       ;;
   esac
 
-  curl -fsSL "${arguments[@]}" "$@"
+  local status_file="$SELFISHELL_TEMP_DIR/curl-status"
+  local deadline=$((SECONDS + 60)) attempt=0 code response http after delay
+  while true; do
+    code=0
+    curl -fsSL "${arguments[@]}" --write-out '%{http_code} %header{retry-after}' "$@" >"$status_file" || code=$?
+    response="$(<"$status_file")"
+    http="${response%% *}"
+    after="${response#* }"
+    case "$code:$http" in
+      0:[45][0-9][0-9]) code=22 ;;
+    esac
+    case "$code:$http" in
+      5:* | 6:* | 28:* | 22:408 | 22:429 | 22:500 | 22:502 | 22:503 | 22:504) ;;
+      *) return "$code" ;;
+    esac
+    ((attempt < 3)) || return "$code"
+    delay=$((1 << attempt))
+    if [[ "$after" =~ ^[0-9]+$ ]]; then
+      # Never evaluate arbitrary header text as an arithmetic expression.
+      after="${after#"${after%%[!0]*}"}"
+      after="${after:-0}"
+      ((${#after} <= 2)) || return "$code"
+      if ((10#$after > delay)); then
+        delay=$((10#$after))
+      fi
+    elif [[ "$after" == *,*GMT ]]; then
+      local until_epoch
+      if until_epoch="$(LC_ALL=C date -u -j -f '%a, %d %b %Y %T GMT' "$after" +%s 2>/dev/null ||
+        LC_ALL=C date -u -d "$after" +%s 2>/dev/null)"; then
+        local wait_seconds
+        wait_seconds=$((until_epoch - $(date +%s)))
+        if ((wait_seconds > delay)); then
+          delay=$wait_seconds
+        fi
+      fi
+    fi
+    ((SECONDS + delay < deadline)) || return "$code"
+    sleep "$delay" || return "$code"
+    attempt=$((attempt + 1))
+  done
 }
 
 # A retry truncates an output file but would append to a partial response on stdout.

@@ -297,8 +297,12 @@ func (c CLI) updateTools(o updateOptions) (result int) {
 		c.error(err.Error())
 		return 1
 	}
-	_, err = os.ReadFile(paths.State + "/configured")
-	if os.IsNotExist(err) {
+	configured, err := configuredMarker(paths)
+	if err != nil {
+		c.error(err.Error())
+		return 1
+	}
+	if !configured {
 		if o.mode == "tools" && !o.continuation {
 			c.error("Selfishell configuration is not installed.")
 			return 1
@@ -308,10 +312,6 @@ func (c CLI) updateTools(o updateOptions) (result int) {
 			c.completeUpdate()
 		}
 		return 0
-	}
-	if err != nil {
-		c.error("Could not read Selfishell configured marker: " + err.Error())
-		return 1
 	}
 	defer func() {
 		if result != 0 && !o.dry {

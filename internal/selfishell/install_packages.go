@@ -87,10 +87,14 @@ func (c CLI) installPackages(ctx context.Context, o *PackageOperation, paths man
 		}
 		return o.InstallHomebrew(ctx, "optional", "cask", dry, "ghostty")
 	}
+	configured, err := configuredMarker(paths)
+	if err != nil {
+		return err
+	}
 	switch {
 	case platform == "macos" && slices.Contains(o.installedCasks, terminalFontCask):
 		c.report("Notes", report.Info, "Set your terminal font to %s to show Neovim's icons.", terminal.Font)
-	case hasConfiguredMarker(paths): // Linux hints only before the first setup completes.
+	case configured: // Linux hints only before the first setup completes.
 	case platform == "ubuntu-wsl":
 		choice, err := terminal.ReadWindowsChoice(paths)
 		if err != nil {
