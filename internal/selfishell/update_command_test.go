@@ -164,7 +164,7 @@ func TestUpdateAndRollbackArguments(t *testing.T) {
 	}
 }
 
-func TestUpdateContinuationRejectsUnreadableConfiguredMarker(t *testing.T) {
+func TestUpdateContinuationRejectsDirectoryConfiguredMarker(t *testing.T) {
 	t.Parallel()
 	var env process.Environment
 	home := isolatedUpdateHome(t, &env)
@@ -179,7 +179,7 @@ func TestUpdateContinuationRejectsUnreadableConfiguredMarker(t *testing.T) {
 	}
 }
 
-func TestUpdateAcceptsReadableNoncanonicalConfiguredMarker(t *testing.T) {
+func TestUpdateUsesConfiguredMarkerPresence(t *testing.T) {
 	t.Parallel()
 	var env process.Environment
 	for _, content := range []string{"", "invalid-marker\n"} {
@@ -195,9 +195,14 @@ func TestUpdateAcceptsReadableNoncanonicalConfiguredMarker(t *testing.T) {
 			if err := testutil.WriteFile(path, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
+			if content == "" {
+				if err := os.Chmod(path, 0000); err != nil {
+					t.Fatal(err)
+				}
+			}
 			code, out, stderr := commandResult(env, root, "update", "--tools-only", "--skip-packages", "--dry-run", "--yes")
 			if code != 0 || strings.Contains(out, "configuration is not installed") || !strings.Contains(out, "Tool/configuration dry run complete") {
-				t.Fatalf("readable marker: %d %q %q", code, out, stderr)
+				t.Fatalf("regular marker: %d %q %q", code, out, stderr)
 			}
 		})
 	}
