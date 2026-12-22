@@ -253,21 +253,8 @@ func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, er
 	}
 	policy = append(policy, "--write-out", "%{http_code}")
 	policy = append(policy, args...)
-	// macOS curl 8.14.1 can exit zero after an HTTP error with --retry.
-	// Check only the final response, keeping the status out of the payload.
-	run := func(args []string) (int, error) {
-		var status strings.Builder
-		child := p
-		child.Out = &status
-		code, err := child.Run(ctx, "curl", args...)
-		httpCode, _ := strconv.Atoi(status.String())
-		if err == nil && code == 0 && httpCode >= 400 && httpCode < 600 {
-			return 22, nil
-		}
-		return code, err
-	}
 	if slices.Contains(args, "-o") || slices.Contains(args, "--output") {
-		return run(policy)
+		return p.curlToFile(ctx, policy)
 	}
 	// A retry truncates an output file but would append to a partial response
 	// already written to Out, so stage the response and copy it on success.
@@ -277,7 +264,7 @@ func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, er
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	code, err := run(append(policy, "-o", file.Name()))
+	code, err := p.curlToFile(ctx, append(policy, "-o", file.Name()))
 	if err != nil || code != 0 || p.Out == nil {
 		return code, err
 	}
@@ -285,4 +272,30 @@ func (p Process) Curl(ctx context.Context, mode string, args ...string) (int, er
 		return 1, err
 	}
 	return 0, nil
+}
+
+// macOS curl 8.14.1 can return zero for HTTP errors with --retry.
+// Capture the final status separately from the file and retry diagnostics.
+func (p Process) curlToFile(ctx context.Context, args []string) (int, error) {
+	var status strings.Builder
+	var diagnostics outputTail
+	child := p
+	child.Out = &status
+	// Redirecting stdout bypasses Run's normal combined progress capture.
+	if p.Progress != nil && p.Progress.Compact() && !p.Foreground {
+		_, stderr := p.Progress.Streams()
+		if p.Err == stderr && stderr != nil {
+			child.Err = &diagnostics
+		}
+	}
+	code, err := child.Run(ctx, "curl", args...)
+	httpCode, _ := strconv.Atoi(status.String())
+	if err == nil && code == 0 && httpCode >= 400 && httpCode < 600 {
+		code = 22
+	}
+	if (err != nil || code != 0) && len(diagnostics.data) > 0 {
+		p.Progress.Pause()
+		_, _ = p.Err.Write(diagnostics.data)
+	}
+	return code, err
 }

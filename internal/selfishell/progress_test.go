@@ -11,6 +11,7 @@ import (
 
 	"github.com/jiminu/selfishell/internal/managed"
 	"github.com/jiminu/selfishell/internal/process"
+	"github.com/jiminu/selfishell/internal/testutil"
 )
 
 func TestProgressCapturesToolsButPreservesQueriesAndInput(t *testing.T) {
@@ -111,5 +112,30 @@ func TestConfigurationProgressCancelsBlockedTrust(t *testing.T) {
 	err = c.applyManagedResources(&p)
 	if err == nil || time.Since(start) > time.Second || ui.stop != nil {
 		t.Fatalf("uncancellable config phase: %v after %s spinner=%v", err, time.Since(start), ui.stop)
+	}
+}
+
+func TestProgressHidesRecoveredCurlErrors(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	script := `#!/bin/sh
+printf 'curl: (22) retry detail\n' >&2
+printf '%s' "$HTTP_CODE"
+`
+	if err := testutil.WriteFile(home+"/curl", []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	ui := newProgress(&out, &stderr, managed.Paths{State: home}, nil)
+	ui.compact = true
+	defer ui.finish()
+	for _, status := range []string{"200", "404"} {
+		p := process.Process{Env: []string{"PATH=" + home, "HOME=" + home, "HTTP_CODE=" + status}, Out: &out, Err: &stderr, Progress: ui}
+		ui.stage("Download")
+		code, err := p.Curl(context.Background(), "transfer", "https://example.invalid/file", "-o", home+"/file")
+		ui.Pause()
+		if err != nil || (status == "200" && (code != 0 || stderr.Len() != 0)) || (status == "404" && (code != 22 || !strings.Contains(stderr.String(), "retry detail"))) {
+			t.Fatalf("HTTP %s: code=%d err=%v stderr=%q", status, code, err, stderr.String())
+		}
 	}
 }
