@@ -156,6 +156,17 @@ adapter installation, shortcuts, language-specific setup and personal settings.
 
 ### Editor behavior
 
+Press `Space u w` to toggle line wrapping in the current window. In Markdown
+previews, wide tables wrap within cells and keep short columns compact.
+Horizontal lines separate rows. Use `j` and `k` to move between rows.
+The preview scrolls to show wrapped text, including the last row at the end
+of a file. Use `Ctrl+f` and `Ctrl+b` to read a page at a time.
+Insert and Visual modes show the source.
+Press `Space u m` to toggle Markview for precise cursor placement in the source.
+The table uses the narrowest view of the buffer. Markview uses its usual
+rendering for nested or irregular tables, when any view has wrapping off, or
+when a row and its border would leave fewer than two lines for page overlap.
+
 Neovim 0.13 adds multiple cursors. In Normal mode, press `Q` to toggle a
 cursor at the current position. To edit several lines at once, select them
 with `V` and a motion, press `Q`, then make your edit. In Normal mode, `Esc`

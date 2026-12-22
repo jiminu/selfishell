@@ -131,6 +131,16 @@ if not ok then vim.api.nvim_err_writeln(tostring(message)); vim.cmd("cquit") end
 	if err := os.Symlink(home+"/bigfile-real", home+"/bigfile-link"); err != nil {
 		t.Fatal(err)
 	}
+	// At 66 columns each numbered word occupies one wrapped line.
+	var tallTable strings.Builder
+	tallTable.WriteString("# Table\n\n| ID | Answer |\n| --- | --- |\n")
+	for row := 1; row <= 8; row++ {
+		fmt.Fprintf(&tallTable, "| %02d |", row)
+		for line := 1; line <= 14; line++ {
+			fmt.Fprintf(&tallTable, " T%02dX%02d%s", row, line, strings.Repeat("가", 12))
+		}
+		tallTable.WriteString(" |\n")
+	}
 	for _, probe := range []struct{ name, filename, content, marker string }{
 		{"terraform", "main.tf", "terraform { required_version = \">= 1.0\" }\n", "Neovim developer smoke: OK"},
 		{"python", "main.py", "def nested(value):\n    return {\"items\": [(value,)]}\n", "Python highlighting smoke: OK"},
@@ -142,7 +152,9 @@ if not ok then vim.api.nvim_err_writeln(tostring(message)); vim.cmd("cquit") end
 		{"dap_focus", "debug-focus.txt", "source fixture\n", "DAP focus smoke: OK"},
 		{"dap_args", "debug-args.txt", "", "DAP args smoke: OK"},
 		{"window_resize", "resize.txt", "", "Window resize input smoke: OK"},
-		{"markview", "wide.md", "| A | B |\n| --- | --- |\n| " + strings.Repeat("x", 210) + " | y |\n", "Markdown table smoke: OK"},
+		{"markview", "wide.md", "| A | B |\n| --- | --- |\n| " + strings.Repeat("x", 210) + " | [link](https://example.org) `code` |\n" +
+			"| ***한글*** | " + strings.Repeat("긴 답변 ", 10) + "|\n\nEnd\n", "Markdown table smoke: OK"},
+		{"markview_scroll", "tall.md", tallTable.String(), "Markdown scrolling smoke: OK"},
 		{"scrollbar", "scrollbar.txt", strings.Repeat("line\n", 250), "Scrollbar smoke: OK"},
 	} {
 		file := filepath.Join(home, probe.filename)

@@ -778,7 +778,15 @@ return {
     main = "scrollbar",
     event = { "BufReadPost", "BufNewFile" },
     keys = {
-      { "<leader>uM", "<cmd>MinimapToggle<CR>", desc = "Toggle minimap" },
+      {
+        "<leader>uM",
+        function()
+          vim.cmd("MinimapToggle")
+          local tables = package.loaded["config.markdown_table"]
+          if tables then tables.refresh() end
+        end,
+        desc = "Toggle minimap",
+      },
     },
     opts = {
       minimap = {
@@ -840,10 +848,11 @@ return {
         desc = "Toggle document preview",
       },
     },
-    opts = {
-      preview = {
-        icon_provider = "internal",
-      },
-    },
+    opts = function()
+      return {
+        preview = { icon_provider = "internal" },
+        renderers = require("config.markdown_table").setup(),
+      }
+    end,
   }),
 }
