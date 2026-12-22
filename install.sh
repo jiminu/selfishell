@@ -165,7 +165,13 @@ bootstrap_curl() {
       ;;
   esac
 
-  curl -fsSL "${arguments[@]}" "$@"
+  # With --retry, macOS curl 8.14.1 can report a 404 but exit zero.
+  # Check the final response only, so a recovered retry still succeeds.
+  local status_file="$SELFISHELL_TEMP_DIR/curl-status"
+  curl -fsSL "${arguments[@]}" --write-out '%{http_code}' "$@" >"$status_file" || return
+  case "$(<"$status_file")" in
+    [45][0-9][0-9]) return 22 ;;
+  esac
 }
 
 # A retry truncates an output file but would append to a partial response on stdout.

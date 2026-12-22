@@ -298,3 +298,26 @@ func TestProcessSkipsRelativePATHEntries(t *testing.T) {
 		t.Fatalf("explicit relative command: code=%d err=%v output=%q", code, err, out.String())
 	}
 }
+
+func TestCurlRejectsHTTPFailureWithSuccessfulExit(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	// macOS curl 8.14.1 can report an HTTP failure but exit zero with --retry.
+	if err := testutil.WriteFile(home+"/curl", []byte(`#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = --write-out ]; then printf 404; fi
+    shift
+done
+exit 0
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	p := Process{Env: []string{"HOME=" + home, "PATH=" + home}, Out: &out}
+	for _, args := range [][]string{{"https://example.invalid/file"}, {"https://example.invalid/file", "-o", home + "/archive"}} {
+		code, err := p.Curl(context.Background(), "transfer", args...)
+		if code != 22 || err != nil || out.Len() != 0 {
+			t.Fatalf("args=%v code=%d err=%v out=%q", args, code, err, out.String())
+		}
+	}
+}

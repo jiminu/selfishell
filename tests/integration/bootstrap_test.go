@@ -505,6 +505,11 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		f := newBootstrapFixture(t, nativeArchiveVersion)
 		f.latest(t, nativeArchiveVersion)
 		server := f.serveHTTP(t, "", nil)
+		// Reproduce the macOS curl --retry exit status on every platform.
+		bin := t.TempDir()
+		script := "#!/bin/sh\n/usr/bin/curl \"$@\" || [ \"$?\" = 22 ]\n"
+		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
+		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 		got := f.run(t, "--version", "9.9.9")
 		requireExit(t, got, 1)
 		url := server.url + "/download/v9.9.9/" + hostArchive("9.9.9")
