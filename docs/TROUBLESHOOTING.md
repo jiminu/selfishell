@@ -72,9 +72,11 @@ export SELFISHELL_CURL_METADATA_MAX_TIME=30
 ```
 
 Archive downloads deliberately have no fixed total deadline, so a slow but
-progressing download can finish. The bootstrap installer retries a release
-download up to three times within one minute after a timeout or an HTTP 408,
-429, 500, 502, 503, or 504 response; a failure reports curl's final error.
+progressing download can finish. The bootstrap and CLI retry a timeout or an
+HTTP 408, 429, 500, 502, 503 or 504 response up to three times. They wait
+1, 2 and 4 seconds between attempts, or longer if the server requests it
+with `Retry-After`. No retry starts after the first minute. A truncated
+download reported by curl (exit 18) stops the operation.
 
 ## Windows Terminal cannot find the font
 

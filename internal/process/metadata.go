@@ -1,10 +1,8 @@
 package process
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"strconv"
 )
 
 // Release lookups need only a VERSION file or a single tag. Bound the total
@@ -21,36 +19,20 @@ func (b *metadataBuffer) Write(data []byte) (int, error) {
 
 // CurlMetadata fetches small release metadata without writing to disk.
 func (p Process) CurlMetadata(ctx context.Context, url string, headers ...string) ([]byte, error) {
-	args, err := p.curlPolicy("metadata")
+	policy, err := p.curlPolicy("metadata")
 	if err != nil {
 		return nil, err
 	}
+	var args []string
 	for _, header := range headers {
 		args = append(args, "-H", header)
 	}
-	// curl cannot rewind stdout after a partial timeout. Its final transfer
-	// size identifies exactly the bytes belonging to the successful attempt.
-	args = append(args, "--write-out", "\n%{http_code} %{size_download}", url)
-	var data metadataBuffer
-	p.Out = &data
-	code, err := p.Run(ctx, "curl", args...)
+	data, code, err := p.curlAttempts(ctx, policy, append(args, url), true)
 	if err != nil {
 		return nil, err
 	}
 	if code != 0 {
 		return nil, fmt.Errorf("curl exited %d for %s", code, url)
 	}
-	end := bytes.LastIndexByte(data, '\n')
-	if end < 0 {
-		return nil, fmt.Errorf("missing curl response statistics")
-	}
-	status, length, ok := bytes.Cut(data[end+1:], []byte(" "))
-	size, err := strconv.Atoi(string(length))
-	if !ok || err != nil || size < 0 || size > end {
-		return nil, fmt.Errorf("invalid curl response size")
-	}
-	if string(status) != "000" && (len(status) != 3 || status[0] != '2') {
-		return nil, fmt.Errorf("unexpected HTTP status %s", status)
-	}
-	return data[end-size : end], nil
+	return data, nil
 }

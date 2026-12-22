@@ -132,8 +132,13 @@ printf '%s' "$HTTP_CODE"
 	for _, status := range []string{"200", "404"} {
 		p := process.Process{Env: []string{"PATH=" + home, "HOME=" + home, "HTTP_CODE=" + status}, Out: &out, Err: &stderr, Progress: ui}
 		ui.stage("Download")
+		ui.Pause() // A warning from a previous package stopped the spinner.
 		code, err := p.Curl(context.Background(), "transfer", "https://example.invalid/file", "-o", home+"/file")
+		running := ui.stop != nil
 		ui.Pause()
+		if running != (status == "200") {
+			t.Fatalf("HTTP %s: spinner running=%v", status, running)
+		}
 		if err != nil || (status == "200" && (code != 0 || stderr.Len() != 0)) || (status == "404" && (code != 22 || !strings.Contains(stderr.String(), "retry detail"))) {
 			t.Fatalf("HTTP %s: code=%d err=%v stderr=%q", status, code, err, stderr.String())
 		}

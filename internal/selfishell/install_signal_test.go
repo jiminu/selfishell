@@ -241,7 +241,7 @@ func TestRealReleaseSignalHandlingIsScoped(t *testing.T) {
 	}
 	if err := testutil.WriteFile(bin+"/curl", []byte(`#!/bin/sh
 if [ "$SELFISHELL_TEST_CURL_READY" = 1 ]; then
-  printf '2.0.0\n\n200 6'
+  printf '2.0.0\n\n200 '
   exit 0
 fi
 printf '%s\n' "$$" >"$SELFISHELL_TEST_CURL_PID"

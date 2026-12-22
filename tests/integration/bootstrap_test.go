@@ -425,7 +425,7 @@ func TestNativeBootstrapMetadataAndPolicy(t *testing.T) {
 		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 		requireOK(t, f.run(t))
 		calls := string(readBytes(t, filepath.Join(f.home, "curl-calls")))
-		for _, s := range []string{"--connect-timeout 10", "--speed-limit 1024", "--speed-time 30", "--max-time 15", "--retry 3 --retry-max-time 60"} {
+		for _, s := range []string{"--connect-timeout 10", "--speed-limit 1024", "--speed-time 30", "--max-time 15", "--retry 0"} {
 			if !strings.Contains(calls, s) {
 				t.Errorf("missing curl policy %s: %s", s, calls)
 			}
@@ -489,6 +489,36 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		}
 		requireLink(t, filepath.Join(f.share, "current"), "releases/"+nativeArchiveVersion)
 	})
+	t.Run("Retry-After exceeds retry budget", func(t *testing.T) {
+		f := newBootstrapFixture(t, nativeArchiveVersion)
+		archive := "/download/v" + nativeArchiveVersion + "/" + hostArchive(nativeArchiveVersion)
+		server := f.serveHTTP(t, archive, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "120")
+			http.Error(w, "busy", http.StatusTooManyRequests)
+		})
+		got := f.run(t, "--version", nativeArchiveVersion)
+		requireExit(t, got, 1)
+		requireContains(t, got.Stderr, "429")
+		if paths := server.paths(); !slices.Equal(paths, []string{archive}) {
+			t.Fatal(paths)
+		}
+	})
+	t.Run("truncated archive fails before checksum download", func(t *testing.T) {
+		f := newBootstrapFixture(t, nativeArchiveVersion)
+		archive := "/download/v" + nativeArchiveVersion + "/" + hostArchive(nativeArchiveVersion)
+		server := f.serveHTTP(t, archive, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", "7")
+			io.WriteString(w, "1.2.3")
+		})
+		got := f.run(t, "--version", nativeArchiveVersion)
+		requireExit(t, got, 1)
+		requireContains(t, got.Stderr, "Unable to download Selfishell")
+		requireContains(t, got.Stderr, "curl: (18)")
+		if paths := server.paths(); !slices.Equal(paths, []string{archive}) {
+			t.Fatal(paths)
+		}
+		requireAbsent(t, filepath.Join(f.share, "current"))
+	})
 	t.Run("partial metadata retried", func(t *testing.T) {
 		f := newBootstrapFixture(t, nativeArchiveVersion)
 		f.latest(t, nativeArchiveVersion)
@@ -507,7 +537,7 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		server := f.serveHTTP(t, "", nil)
 		// Reproduce the macOS curl --retry exit status on every platform.
 		bin := t.TempDir()
-		script := "#!/bin/sh\n/usr/bin/curl \"$@\" || [ \"$?\" = 22 ]\n"
+		script := "#!/bin/sh\n\"$HOME/systembin/curl\" \"$@\" || [ \"$?\" = 22 ]\n"
 		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
 		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 		got := f.run(t, "--version", "9.9.9")

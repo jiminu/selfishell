@@ -506,7 +506,7 @@ func TestReleaseFetchUsesMetadataDeadlineOnlyForMetadata(t *testing.T) {
 	log := home + "/curl-args"
 	script := `#!/bin/sh
 printf '%s\n' "$@" >"$CURL_LOG"
-printf '1.2.3\n\n200 6'
+printf '1.2.3\n\n200 '
 `
 	testutil.WriteFile(fake+"/curl", []byte(script), 0755)
 	op := Operation{Process: process.Process{Env: append(env.List(), "PATH="+fake+":/usr/bin:/bin", "CURL_LOG="+log)}}
