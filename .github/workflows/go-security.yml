@@ -32,7 +32,20 @@ jobs:
 
       - name: Check supported targets
         run: |
+          status=0
+          printf '| Target | Scan result |\n| --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-            printf 'Scanning %s\n' "$target"
-            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" "$RUNNER_TEMP/go-security-bin/govulncheck" ./...
+            printf '::group::Scanning %s\n' "$target"
+            if CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" "$RUNNER_TEMP/go-security-bin/govulncheck" ./...; then
+              result=Passed
+            else
+              code=$?
+              result="Failed (exit $code)"
+              if [ "$status" -eq 0 ]; then
+                status=$code
+              fi
+            fi
+            printf '::endgroup::\n'
+            printf '| %s | %s |\n' "$target" "$result" >> "$GITHUB_STEP_SUMMARY"
           done
+          exit "$status"

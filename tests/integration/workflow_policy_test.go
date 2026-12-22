@@ -589,21 +589,32 @@ func TestGoSecurityTargetsAndFailure(t *testing.T) {
 		t.Run(fmt.Sprintf("failure=%t", fail), func(t *testing.T) {
 			home := t.TempDir()
 			scanner := filepath.Join(home, "go-security-bin/govulncheck")
-			policyWrite(t, scanner, "#!/bin/sh\nprintf '%s/%s %s %s\\n' \"$GOOS\" \"$GOARCH\" \"$CGO_ENABLED\" \"$*\" >>\"$SCAN_LOG\"\n[ \"$FAIL_SCAN\" != true ] || exit 3\n")
+			policyWrite(t, scanner, "#!/bin/sh\nprintf '%s/%s %s %s\\n' \"$GOOS\" \"$GOARCH\" \"$CGO_ENABLED\" \"$*\" >>\"$SCAN_LOG\"\n[ \"$FAIL_SCAN:$GOOS/$GOARCH\" != true:linux/amd64 ] || exit 3\n")
 			if err := os.Chmod(scanner, 0700); err != nil {
 				t.Fatal(err)
 			}
 			log := filepath.Join(home, "scans")
-			env := append(policyEnv(home), "RUNNER_TEMP="+home, "SCAN_LOG="+log, fmt.Sprintf("FAIL_SCAN=%t", fail))
+			summary := filepath.Join(home, "summary")
+			env := append(policyEnv(home), "RUNNER_TEMP="+home, "SCAN_LOG="+log, "GITHUB_STEP_SUMMARY="+summary, fmt.Sprintf("FAIL_SCAN=%t", fail))
 			got, err := runCommandIn(home, home, []string{"/bin/bash", "-e", "-o", "pipefail", "-c", block}, nil, env, 5*time.Second)
 			wantStatus := 0
 			want := "linux/amd64 0 ./...\nlinux/arm64 0 ./...\ndarwin/amd64 0 ./...\ndarwin/arm64 0 ./...\n"
 			if fail {
-				wantStatus, want = 3, "linux/amd64 0 ./...\n"
+				wantStatus = 3
 			}
 			data, readErr := os.ReadFile(log)
 			if err != nil || got.Status != wantStatus || readErr != nil || string(data) != want {
 				t.Fatalf("scan status=%d want=%d err=%v log=%q read=%v", got.Status, wantStatus, err, data, readErr)
+			}
+			results := string(readBytes(t, summary))
+			for _, target := range []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"} {
+				result := "Passed"
+				if fail && target == "linux/amd64" {
+					result = "Failed (exit 3)"
+				}
+				if !strings.Contains(results, "| "+target+" | "+result+" |") {
+					t.Fatalf("wrong result for %s: %q", target, results)
+				}
 			}
 		})
 	}
