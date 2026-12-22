@@ -124,6 +124,12 @@ recovery and concurrency limits.
 
 ## Managed-state format
 
+The separate `configured` marker records completed setup by the presence of a
+regular file. Its contents do not select packages. If a symlink, directory or
+special file replaces it, `status` reports the invalid path and continues checking
+tracked resources. Install, tool synchronization and uninstall stop before
+changing the environment. Move the replacement aside before retrying.
+
 State formats v2 and v3 have seven newline-terminated fields in order:
 version, kind, status, target, reference, backup, checksum. Reads preserve field
 bytes and empty optional fields. Trailing lines after the seventh field are

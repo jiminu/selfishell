@@ -264,10 +264,26 @@ func (c CLI) saveWindowsTerminalChoice(p preparedConfig) error {
 	return terminal.SaveChoice(p.paths, p.windowsTerminal, p.m.Dry)
 }
 
+// The marker records presence only. Do not follow links or open special files.
+func configuredMarker(paths managed.Paths) (bool, error) {
+	path := paths.State + "/configured"
+	info, present, err := managed.Exists(path)
+	if err != nil || !present {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("invalid Selfishell configured marker: %s is not a regular file", path)
+	}
+	return true, nil
+}
+
 // prepareConfig is read-only, including all user-owned and managed resource preflights.
 func (c CLI) prepareConfig(platform string, dry, yes, update, enableGhostty, enableWindowsTerminal bool) (preparedConfig, error) {
 	paths, err := managed.UserPaths(c.Env.Get)
 	if err != nil {
+		return preparedConfig{}, err
+	}
+	if _, err := configuredMarker(paths); err != nil {
 		return preparedConfig{}, err
 	}
 	ghostty := false

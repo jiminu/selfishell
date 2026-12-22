@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jiminu/selfishell/internal/managed"
@@ -148,18 +149,43 @@ func TestStatusDetectsMissingInstallationRecordForSelectedPlatform(t *testing.T)
 
 func TestDiagnosticsRequireRegularConfiguredMarker(t *testing.T) {
 	t.Parallel()
-	var env process.Environment
-	root, paths := compactDiagnosticFixture(t, &env, "ubuntu", false)
-	marker := paths.State + "/configured"
-	if err := os.Remove(marker); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(marker, 0700); err != nil {
-		t.Fatal(err)
-	}
-	_, out, stderr := blockRun(t, env, root, "", "status")
-	if stderr != "" || strings.Contains(out, "configuration is installed") || strings.Contains(out, "Tools:") || strings.Contains(out, "C compiler") {
-		t.Fatalf("status treated a directory marker as completed setup: out=%q errors=%q", out, stderr)
+	for _, kind := range []string{"directory", "symlink", "dangling", "fifo"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			var env process.Environment
+			root, paths := compactDiagnosticFixture(t, &env, "ubuntu", false)
+			marker := paths.State + "/configured"
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			switch kind {
+			case "directory":
+				err = os.Mkdir(marker, 0700)
+			case "symlink":
+				err = os.Symlink(root+"/packages.conf", marker)
+			case "dangling":
+				err = os.Symlink(root+"/missing", marker)
+			case "fifo":
+				err = syscall.Mkfifo(marker, 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, out, stderr := blockRun(t, env, root, "", "status")
+			if code != 1 || stderr != "" || !strings.Contains(out, "[MALFORMED]") || !strings.Contains(out, "/configured") || strings.Contains(out, "configuration is installed") || strings.Contains(out, "Tools:") || strings.Contains(out, "C compiler") {
+				t.Fatalf("status with replaced marker: %d out=%q errors=%q", code, out, stderr)
+			}
+			for _, args := range [][]string{{"update", "--tools-only"}, {"update", "--continue-after-cli-update"}, {"install"}} {
+				code, out, stderr = blockRun(t, env, root, "", append(args, "--yes", "--skip-packages")...)
+				if code != 1 || !strings.Contains(stderr, "configured marker") {
+					t.Fatalf("%v with replaced marker: %d out=%q errors=%q", args, code, out, stderr)
+				}
+			}
+			if info, err := os.Lstat(marker); err != nil || info.Mode().IsRegular() {
+				t.Fatalf("marker replaced: %v %v", info, err)
+			}
+		})
 	}
 }
 

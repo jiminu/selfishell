@@ -297,7 +297,7 @@ func (c CLI) updateTools(o updateOptions) (result int) {
 		c.error(err.Error())
 		return 1
 	}
-	_, err = os.ReadFile(paths.State + "/configured")
+	_, err = managed.ReadFile(paths.State + "/configured")
 	if os.IsNotExist(err) {
 		if o.mode == "tools" && !o.continuation {
 			c.error("Selfishell configuration is not installed.")
