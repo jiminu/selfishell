@@ -422,6 +422,10 @@ func TestCurlRetryBudget(t *testing.T) {
 		want                  time.Duration
 	}{
 		{22, 429, 0, "5", 5 * time.Second},
+		{22, 429, 0, "005", 5 * time.Second},
+		{22, 429, 0, "bad, date GMT", time.Second},
+		{5, 0, 0, "", time.Second},
+		{6, 0, 1, "", 2 * time.Second},
 		{22, 503, 1, "1", 2 * time.Second},
 		{28, 200, 2, "", 4 * time.Second},
 		{22, 408, 3, "", 0},
@@ -432,5 +436,9 @@ func TestCurlRetryBudget(t *testing.T) {
 		if got := retryDelay(tc.code, tc.status, tc.attempt, tc.after); got != tc.want {
 			t.Errorf("%+v: got %s", tc, got)
 		}
+	}
+	after := time.Now().UTC().Add(2 * time.Minute).Format(http.TimeFormat)
+	if got := retryDelay(22, 429, 0, after); got < time.Minute {
+		t.Errorf("Retry-After %q should exceed the retry budget, got %s", after, got)
 	}
 }

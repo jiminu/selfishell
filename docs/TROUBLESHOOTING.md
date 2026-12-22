@@ -72,8 +72,9 @@ export SELFISHELL_CURL_METADATA_MAX_TIME=30
 ```
 
 Archive downloads deliberately have no fixed total deadline, so a slow but
-progressing download can finish. The bootstrap and CLI retry a timeout or an
-HTTP 408, 429, 500, 502, 503 or 504 response up to three times. They wait
+progressing download can finish. The bootstrap and CLI retry up to three times
+if a host or proxy name fails to resolve, a request times out, or the server
+returns HTTP 408, 429, 500, 502, 503 or 504. They wait
 1, 2 and 4 seconds between attempts, or longer if the server requests it
 with `Retry-After`. No retry starts after the first minute. A truncated
 download reported by curl (exit 18) stops the operation.

@@ -166,7 +166,13 @@ func retryDelay(code, status, attempt int, after string) time.Duration {
 	if attempt >= 3 {
 		return 0
 	}
-	if code != 28 && (code != 22 || !slices.Contains([]int{408, 429, 500, 502, 503, 504}, status)) {
+	switch code {
+	case 5, 6, 28: // Proxy or host lookup failure, or timeout.
+	case 22:
+		if !slices.Contains([]int{408, 429, 500, 502, 503, 504}, status) {
+			return 0
+		}
+	default:
 		return 0
 	}
 	delay := time.Second << attempt

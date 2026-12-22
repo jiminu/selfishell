@@ -553,11 +553,38 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		}
 		requireAbsent(t, filepath.Join(f.share, "current"))
 	})
+	for _, tc := range []struct {
+		code           int
+		status, delays string
+	}{
+		{5, "000", "1\n2\n4\n"},
+		{6, "000", "1\n2\n4\n"},
+		{22, "429 005", "5\n5\n5\n"},
+		{22, "429 bad, date GMT", "1\n2\n4\n"},
+		{22, "429 " + time.Now().UTC().Add(2*time.Minute).Format(http.TimeFormat), ""},
+	} {
+		t.Run(fmt.Sprintf("retry schedule %d %s", tc.code, tc.status), func(t *testing.T) {
+			f := newBootstrapFixture(t)
+			bin := filepath.Join(f.home, "fakebin")
+			mustFS(t, os.Mkdir(bin, 0700))
+			script := fmt.Sprintf("#!/bin/sh\necho '%s'\nexit %d\n", tc.status, tc.code)
+			mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
+			mustFS(t, testutil.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\necho \"$1\" >>\"$HOME/delays\"\n"), 0755))
+			delays := filepath.Join(f.home, "delays")
+			mustFS(t, testutil.WriteFile(delays, nil, 0600))
+			f.env = append(f.env, "PATH="+bin+":"+f.systembin)
+			requireExit(t, f.run(t, "--version", nativeArchiveVersion), 1)
+			if got := string(readBytes(t, delays)); got != tc.delays {
+				t.Fatalf("retry delays %q, want %q", got, tc.delays)
+			}
+		})
+	}
 	t.Run("latest discovery reports curl error", func(t *testing.T) {
 		f := newBootstrapFixture(t)
 		bin := filepath.Join(f.home, "fakebin")
 		mustFS(t, os.Mkdir(bin, 0700))
 		script := "#!/bin/sh\necho 'Warning: Transient problem. Will retry.' >&2\necho 'curl: (5) Could not resolve proxy: proxy.invalid' >&2\nexit 5\n"
+		mustFS(t, testutil.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\nexit 0\n"), 0755))
 		mustFS(t, testutil.WriteFile(filepath.Join(bin, "curl"), []byte(script), 0755))
 		f.env = append(f.env, "PATH="+bin+":"+f.systembin)
 		got := f.run(t)

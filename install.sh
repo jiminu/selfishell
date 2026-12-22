@@ -177,25 +177,28 @@ bootstrap_curl() {
       0:[45][0-9][0-9]) code=22 ;;
     esac
     case "$code:$http" in
-      28:* | 22:408 | 22:429 | 22:500 | 22:502 | 22:503 | 22:504) ;;
+      5:* | 6:* | 28:* | 22:408 | 22:429 | 22:500 | 22:502 | 22:503 | 22:504) ;;
       *) return "$code" ;;
     esac
     ((attempt < 3)) || return "$code"
     delay=$((1 << attempt))
     if [[ "$after" =~ ^[0-9]+$ ]]; then
       # Never evaluate arbitrary header text as an arithmetic expression.
+      after="${after#"${after%%[!0]*}"}"
+      after="${after:-0}"
       ((${#after} <= 2)) || return "$code"
       if ((10#$after > delay)); then
         delay=$((10#$after))
       fi
     elif [[ "$after" == *,*GMT ]]; then
       local until_epoch
-      until_epoch="$(LC_ALL=C date -u -j -f '%a, %d %b %Y %T GMT' "$after" +%s 2>/dev/null ||
-        LC_ALL=C date -u -d "$after" +%s 2>/dev/null)" || return "$code"
-      local wait_seconds
-      wait_seconds=$((until_epoch - $(date +%s)))
-      if ((wait_seconds > delay)); then
-        delay=$wait_seconds
+      if until_epoch="$(LC_ALL=C date -u -j -f '%a, %d %b %Y %T GMT' "$after" +%s 2>/dev/null ||
+        LC_ALL=C date -u -d "$after" +%s 2>/dev/null)"; then
+        local wait_seconds
+        wait_seconds=$((until_epoch - $(date +%s)))
+        if ((wait_seconds > delay)); then
+          delay=$wait_seconds
+        fi
       fi
     fi
     ((SECONDS + delay < deadline)) || return "$code"
