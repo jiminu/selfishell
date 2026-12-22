@@ -184,8 +184,8 @@ bootstrap_curl() {
     delay=$((1 << attempt))
     local wait_seconds=0 until_epoch
     if [[ "$after" =~ ^0*([0-9]+)$ ]]; then
-      # Only the significant digits count against the one-minute budget.
       after="${BASH_REMATCH[1]}"
+      # Reject delays of 100 seconds or more before arithmetic to avoid overflow.
       ((${#after} <= 2)) || return "$code"
       wait_seconds=$((10#$after))
     elif [[ "$after" == *,*GMT ]] &&
