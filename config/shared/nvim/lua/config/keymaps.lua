@@ -61,7 +61,7 @@ map("n", "<leader>wr", function()
   end
 end, { desc = "Resize windows", silent = true })
 
--- Wrap stays off so markview keeps table borders; turn it on to read prose.
+-- In Markdown previews, wrapping also fits wide table cells to the window.
 map("n", "<leader>uw", "<cmd>setlocal wrap!<CR>", {
   silent = true,
   desc = "Toggle line wrap",
