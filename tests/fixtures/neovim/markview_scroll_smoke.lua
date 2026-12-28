@@ -4,11 +4,11 @@ local api = vim.api
 local buf = api.nvim_get_current_buf()
 local markview = require("markview")
 local ns = require("markview.renderers.markdown").ns
-vim.o.laststatus, vim.o.lines, vim.o.columns = 0, 21, 66
+vim.o.laststatus, vim.o.lines, vim.o.columns = 0, 23, 66
 vim.wo.wrap = true
 markview.render(buf, { enable = true, hybrid_mode = false })
 local height = api.nvim_win_get_height(0)
-assert(height == 20, "expected a 20-line window, got " .. height)
+assert(height == 22, "expected a 22-line window, got " .. height)
 
 local function move(key)
   vim.cmd("normal! " .. key)
@@ -27,6 +27,17 @@ local function screen()
   return table.concat(chars)
 end
 
+-- With wrap already enabled, the first page motion can precede any
+-- CursorMoved or OptionSet event. Row two straddles the page boundary.
+vim.cmd("redraw!")
+local first_page = screen()
+assert(first_page:find("T02X02") and not first_page:find("T02X03"), "unexpected first page")
+move(vim.keycode("<C-f>"))
+assert(screen():find("T02X03"), "first page-down skipped the start of row two")
+
+vim.o.lines = 21
+height = api.nvim_win_get_height(0)
+assert(height == 20, "expected a 20-line window, got " .. height)
 local function check_motion(key, backwards)
   move("gg0zt")
   if backwards then

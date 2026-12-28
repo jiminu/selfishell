@@ -239,6 +239,12 @@ local function render(buf, item)
       invalidate = true,
     })
   end
+  -- A buffer opened with wrap already on can reach its first page motion
+  -- before CursorMoved or OptionSet records the starting view.
+  local previous = vim.w.selfishell_table_view
+  if buf == api.nvim_get_current_buf() and (not previous or previous.buf ~= buf) then
+    save_view()
+  end
   -- Only wrapped tables need post-processing. Markview may draw inline
   -- decorations after this renderer, which can wrap under the overlay.
   table.insert(md.cache, item)
