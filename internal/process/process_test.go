@@ -224,7 +224,7 @@ func TestCurl(t *testing.T) {
 	}
 	testutil.SetEnv(&env, "PATH", root) // Invalid policy must be rejected before looking for curl.
 	p.Inherit = env
-	for _, value := range []string{"0", "-1", "x", " 1"} {
+	for _, value := range []string{"0", "00", "-1", "x", " 1"} {
 		testutil.SetEnv(&env, "SELFISHELL_CURL_CONNECT_TIMEOUT", value)
 		p.Inherit = env
 		code, err = p.Curl(context.Background(), "metadata", "https://example.invalid")
@@ -242,7 +242,7 @@ func TestCurlRetryReplacesPartialResponse(t *testing.T) {
 	for _, name := range []string{"http_proxy", "HTTP_PROXY", "ALL_PROXY", "all_proxy"} {
 		testutil.SetEnv(&env, name, "")
 	}
-	testutil.SetEnv(&env, "SELFISHELL_CURL_METADATA_MAX_TIME", "1")
+	testutil.SetEnv(&env, "SELFISHELL_CURL_METADATA_MAX_TIME", "01")
 	body := "1.4.1\n"
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -444,12 +444,14 @@ func TestNativeBootstrapMetadataAndPolicy(t *testing.T) {
 		}
 	})
 	t.Run("bad curl policy", func(t *testing.T) {
-		f := newBootstrapFixture(t, nativeArchiveVersion)
-		f.env = append(f.env, "SELFISHELL_CURL_LOW_SPEED_TIME=invalid")
-		got := f.run(t, "--version", nativeArchiveVersion)
-		requireExit(t, got, 2)
-		requireContains(t, got.Stderr, "must be positive integers")
-		requireAbsent(t, filepath.Join(f.share, "current"))
+		for _, value := range []string{"invalid", "000"} {
+			f := newBootstrapFixture(t, nativeArchiveVersion)
+			f.env = append(f.env, "SELFISHELL_CURL_LOW_SPEED_TIME="+value)
+			got := f.run(t, "--version", nativeArchiveVersion)
+			requireExit(t, got, 2)
+			requireContains(t, got.Stderr, "must be positive integers")
+			requireAbsent(t, filepath.Join(f.share, "current"))
+		}
 	})
 	t.Run("bad versions", func(t *testing.T) {
 		f := newBootstrapFixture(t)
@@ -527,7 +529,7 @@ func TestNativeBootstrapDownloadErrors(t *testing.T) {
 		f.latest(t, nativeArchiveVersion)
 		const version = "/latest/download/VERSION"
 		server := f.serveHTTP(t, version, f.stall)
-		f.env = append(f.env, "SELFISHELL_CURL_METADATA_MAX_TIME=1")
+		f.env = append(f.env, "SELFISHELL_CURL_METADATA_MAX_TIME=01")
 		requireOK(t, f.run(t))
 		if n := len(slices.DeleteFunc(server.paths(), func(p string) bool { return p != version })); n != 2 {
 			t.Fatalf("VERSION requested %d times: %v", n, server.paths())

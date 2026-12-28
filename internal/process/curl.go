@@ -20,7 +20,7 @@ func (p Process) curlPolicy(mode string) ([]string, error) {
 	duration := env.Default("SELFISHELL_CURL_LOW_SPEED_TIME", "30")
 	maximum := env.Default("SELFISHELL_CURL_METADATA_MAX_TIME", "15")
 	for _, value := range []string{connect, limit, duration, maximum} {
-		if value == "0" || strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+		if strings.TrimLeft(value, "0") == "" || strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 			return nil, fmt.Errorf("Selfishell curl timeout and speed settings must be positive integers.")
 		}
 	}

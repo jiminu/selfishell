@@ -134,12 +134,10 @@ bootstrap_curl_preflight() {
   fi
   for value in "$SELFISHELL_CURL_CONNECT_TIMEOUT" "$SELFISHELL_CURL_LOW_SPEED_LIMIT" \
     "$SELFISHELL_CURL_LOW_SPEED_TIME" "$SELFISHELL_CURL_METADATA_MAX_TIME"; do
-    case "$value" in
-      "" | *[!0-9]* | 0)
-        bootstrap_error "Curl timeout and speed settings must be positive integers."
-        return 2
-        ;;
-    esac
+    if [[ ! "$value" =~ ^0*[1-9][0-9]*$ ]]; then
+      bootstrap_error "Curl timeout and speed settings must be positive integers."
+      return 2
+    fi
   done
 }
 
