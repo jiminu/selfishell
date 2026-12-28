@@ -39,6 +39,33 @@ assert(
   "current-file tree mapping does not update the tree root"
 )
 
+-- Intercept launches so the shortcut never opens a real desktop during tests.
+do
+  local system, has = vim.system, vim.fn.has
+  local platform, launch
+  vim.fn.has = function(name)
+    if name == "mac" or name == "wsl" or name == "win32" then return name == platform and 1 or 0 end
+    return has(name)
+  end
+  vim.system = function(cmd, opts) launch = { cmd, opts.cwd } end
+  local function check(os, opener, dir)
+    platform, launch = os, nil
+    local open = assert(vim.fn.maparg("<Space>o", "n", false, true).callback, "missing folder shortcut")
+    open()
+    assert(vim.deep_equal(launch, { { opener, "." }, dir }), os .. " folder launch: " .. vim.inspect(launch))
+  end
+  check("linux", "xdg-open", vim.fn.getcwd())
+  local dir = vim.fn.getcwd() .. "/한글 & spaces"
+  vim.api.nvim_buf_set_name(0, dir .. "/file.txt")
+  check("mac", "open", dir)
+  check("wsl", "explorer.exe", dir)
+  vim.bo.buftype = "nofile"
+  check("win32", "explorer.exe", vim.fn.getcwd())
+  vim.bo.buftype = ""
+  vim.api.nvim_buf_set_name(0, "")
+  vim.system, vim.fn.has = system, has
+end
+
 local rainbow = assert(
   plugin_spec("plugins.editor", "HiPhish/rainbow-delimiters.nvim"),
   "rainbow-delimiters spec is missing"

@@ -71,6 +71,27 @@ map("n", "<leader>uw", "<cmd>setlocal wrap!<CR>", {
 map({ "n", "x" }, "j", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true, desc = "Down" })
 map({ "n", "x" }, "k", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true, desc = "Up" })
 
+map("n", "<leader>o", function()
+  local file = vim.api.nvim_buf_get_name(0)
+  local dir = vim.fn.getcwd()
+  if vim.bo.buftype == "" and file ~= "" and not file:match("^%a[%w+.-]*://") then
+    dir = vim.fs.dirname(file)
+  end
+
+  local explorer = vim.fn.has("wsl") == 1 or vim.fn.has("win32") == 1
+  local opener = explorer and "explorer.exe" or vim.fn.has("mac") == 1 and "open" or "xdg-open"
+  local function on_exit(result)
+    -- Explorer can exit with code 1 even when the folder opened.
+    if result.code ~= 0 and not (explorer and result.code == 1) then
+      vim.notify("Could not open " .. dir .. " with " .. opener, vim.log.levels.WARN)
+    end
+  end
+  -- Let WSL translate the working directory for Explorer, including Linux paths.
+  local opts = { cwd = dir, detach = true }
+  local ok, err = pcall(vim.system, { opener, "." }, opts, vim.schedule_wrap(on_exit))
+  if not ok then vim.notify(tostring(err), vim.log.levels.WARN) end
+end, { desc = "Open folder in system file manager" })
+
 -- Buffer management: deferred to call time since Snacks isn't guaranteed to
 -- be loaded yet when this module is evaluated.
 map("n", "<leader>bd", function()

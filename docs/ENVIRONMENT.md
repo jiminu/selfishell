@@ -77,6 +77,11 @@ shows actions available in the current context; continue typing to narrow the
 list. Every Selfishell mapping has a description, so which-key remains aligned
 with the installed configuration without a separate shortcut list.
 
+Press `Space o` in Normal mode to open the current file's folder in Finder
+on macOS, File Explorer on WSL, or the default file manager on Ubuntu.
+In unnamed or special buffers, it opens the current working directory.
+Use `Space e` to toggle the file tree inside Neovim.
+
 Press `Space g g` to open Lazygit for repository-wide Git operations, including
 staging, commits, and branch management. In a diff, select a removed or
 unchanged line and press `Enter` to visit the previous commit that changed it.
