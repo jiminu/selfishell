@@ -71,10 +71,13 @@ synchronizes mise tools and Neovim plugins, and reapplies managed configuration.
 `optional` packages in `packages.conf`, including Windows fonts when Windows
 Terminal setup was chosen on WSL, and Ghostty when chosen, are attempted
 automatically; a failed optional package is reported but does not fail the
-whole setup. Required package failures do.
-Tree-sitter parsers install on first opening their filetype. Existing Apt and
-Homebrew packages are not upgraded; use `brew upgrade` or the operating system's
-Apt upgrade policy separately.
+whole setup. Required package failures do. Existing Apt and Homebrew packages
+are not upgraded; use `brew upgrade` or the operating system's Apt upgrade policy
+separately.
+
+Tree-sitter parsers install on first opening their filetype. Selfishell updates
+installed parsers once after verifying the Neovim plugins. If you run
+`:Lazy sync` manually, run `:TSUpdate` afterward to update the parsers.
 
 Neovim synchronization can remove plugin checkouts no longer used by its
 configuration. Before cleanup, Selfishell checks directories absent from the

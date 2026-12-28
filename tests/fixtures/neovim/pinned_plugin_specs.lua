@@ -13,6 +13,13 @@ for _, module in ipairs(modules) do
   assert(type(specs[module]) == "table", "Invalid plugin spec: " .. module)
 end
 
+local treesitter = vim.tbl_filter(function(spec)
+  return spec[1] == "nvim-treesitter/nvim-treesitter"
+end, specs["plugins.editor"])[1]
+
+assert(treesitter, "nvim-treesitter spec was not found")
+assert(not treesitter.build, "A lazy.nvim build hook can race with Selfishell's Tree-sitter parser update")
+
 local snacks = vim.tbl_filter(function(spec)
   return spec[1] == "folke/snacks.nvim"
 end, specs["plugins.ui"])[1]
