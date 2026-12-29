@@ -438,6 +438,12 @@ configuration state. Backups of managed files you had modified stay in
 selfishell uninstall --restore --purge
 ```
 
+Both the preview and the actual purge stop before removal if the Selfishell
+configuration and state directories overlap each other or the cache or CLI
+data directory. This includes nested directories and paths reached through
+symlinks. To remove only the managed configuration and restore backups, use
+`selfishell uninstall --restore` without `--purge`.
+
 Directly downloaded tools such as mise, and Windows fonts on WSL, stay
 installed, so purge also keeps their ownership records in the `dependencies`,
 `retained-fonts`, and `pending-fonts` directories under

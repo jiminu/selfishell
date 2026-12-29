@@ -153,6 +153,104 @@ func uninstallRelease(t *testing.T, paths managed.Paths) string {
 	return release
 }
 
+func TestPurgePreflightsOverlappingDirectories(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, variable, base string }{
+		{"cache-state", "XDG_CACHE_HOME", "/.local/state"},
+		{"cache-config", "XDG_CACHE_HOME", "/.config"},
+		{"state-config", "XDG_STATE_HOME", "/.config"},
+		{"share-config", "XDG_CONFIG_HOME", "/custom/share"},
+		{"share-state", "XDG_STATE_HOME", "/custom/share/selfishell/nested"},
+		{"parent-alias", "XDG_CACHE_HOME", "/alias/.."},
+		{"config-inside-state", "XDG_CONFIG_HOME", "/.local/state/selfishell/nested"},
+		{"cache-inside-backups", "XDG_CACHE_HOME", "/.local/state/selfishell/backups"},
+		{"cache-file", "XDG_CACHE_HOME", "/.local/state/selfishell/dependencies"},
+		{"cache-link", "XDG_CACHE_HOME", "/.local/state/selfishell/retained-fonts"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var env process.Environment
+			home := t.TempDir()
+			isolateHome(&env, home)
+			testutil.SetEnv(&env, tc.variable, home+tc.base)
+			paths, err := managed.UserPaths(env.Get)
+			if err != nil {
+				t.Fatal(err)
+			}
+			release := uninstallRelease(t, managed.Paths{Data: home + "/custom/share/selfishell"})
+			blockWrite(t, paths.State+"/configured", []byte("1\n"))
+			blockWrite(t, paths.Config+"/nvim/lua/plugins/dap_user.lua", []byte("return {}"))
+			blockWrite(t, paths.State+"/backups/selfishell/personal", []byte("original"))
+			blockWrite(t, paths.State+"/dependencies/selfishell", []byte("retained"))
+			if err := os.Symlink(paths.Config, home+"/alias"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(paths.State+"/retained-fonts", 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("absent", paths.State+"/retained-fonts/selfishell"); err != nil {
+				t.Fatal(err)
+			}
+			requirePurgeOverlap(t, env, release)
+		})
+	}
+}
+
+func requirePurgeOverlap(t *testing.T, env process.Environment, release string) {
+	t.Helper()
+	before := pathSnapshot(t, env.Get("HOME"))
+	for _, flag := range []string{"--dry-run", "--yes"} {
+		code, out, stderr := blockRun(t, env, release, "", "uninstall", "--restore", "--purge", flag)
+		if code != 1 || !strings.Contains(stderr, "overlap") || out != "" {
+			t.Errorf("%s: code=%d out=%q stderr=%q", flag, code, out, stderr)
+		}
+		if pathSnapshot(t, env.Get("HOME")) != before {
+			t.Fatalf("%s changed the home before rejecting purge", flag)
+		}
+	}
+}
+
+func TestPurgeProtectsRestoredConfigInsideCache(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	root, _, paths := blockHome(t, &env, "ubuntu")
+	configHome := paths.Cache + "/nested"
+	testutil.SetEnv(&env, "XDG_CONFIG_HOME", configHome)
+	personal := configHome + "/nvim/init.lua"
+	blockWrite(t, personal, []byte("personal"))
+	blockOK(t, env, root, "install", "--skip-packages", "--yes")
+	release := uninstallRelease(t, paths)
+	requirePurgeOverlap(t, env, release)
+	blockOK(t, env, release, "uninstall", "--restore", "--yes")
+	assertNoPath(t, configHome+"/selfishell")
+	blockEqual(t, personal, []byte("personal"))
+	requirePurgeOverlap(t, env, release)
+	// Redirecting the managed directory elsewhere must not expose its siblings.
+	if err := os.Symlink(t.TempDir(), configHome+"/selfishell"); err != nil {
+		t.Fatal(err)
+	}
+	requirePurgeOverlap(t, env, release)
+}
+
+func TestPurgeProtectsReplacedConfigAtCachePath(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	_, home, paths := blockHome(t, &env, "ubuntu")
+	testutil.SetEnv(&env, "XDG_CACHE_HOME", home+"/.config")
+	blockWrite(t, paths.Config, []byte("personal"))
+	requirePurgeOverlap(t, env, uninstallRelease(t, paths))
+}
+
+func TestPurgeAllowsSharedCacheAndReleases(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	_, home, paths := blockHome(t, &env, "ubuntu")
+	testutil.SetEnv(&env, "XDG_CACHE_HOME", home+"/.local/share")
+	release := uninstallRelease(t, paths)
+	blockOK(t, env, release, "uninstall", "--purge", "--yes")
+	assertNoPath(t, paths.Data)
+}
+
 func TestUninstallPreflightsSetupState(t *testing.T) {
 	t.Parallel()
 	var env process.Environment

@@ -20,7 +20,7 @@ func (c CLI) uninstallConfig(restore, purge, dry bool) error {
 		return err
 	}
 	if purge {
-		if err = preflightPurge(c.Root); err != nil {
+		if err = preflightPurge(c.Root, paths); err != nil {
 			return err
 		}
 		if _, err = backupInventory(paths); err != nil {
@@ -130,7 +130,7 @@ func managedDirectories(resources []managed.Resource, paths managed.Paths) []str
 	return append(dirs, paths.Config, paths.Resources, paths.State)
 }
 
-func preflightPurge(root string) error {
+func preflightPurge(root string, paths managed.Paths) error {
 	releases := filepath.Dir(root)
 	share := filepath.Dir(releases)
 	if filepath.Base(releases) != "releases" {
@@ -161,10 +161,82 @@ func preflightPurge(root string) error {
 			return fmt.Errorf("Refusing to remove non-Selfishell path: %s", bin)
 		}
 	}
+	return checkPurgeOverlap(paths, share)
+}
+
+// Cache and releases may share a tree. Neither can overlap configuration or
+// state, which can hold personal files and records that must survive purge.
+// State cleanup also removes entire subtrees, so keep it separate from config.
+func checkPurgeOverlap(paths managed.Paths, share string) error {
+	type root struct {
+		path      string
+		protected bool
+		info      os.FileInfo
+	}
+	roots := []root{
+		{path: paths.Config, protected: true},
+		{path: paths.State, protected: true},
+		{path: paths.Cache},
+		{path: share},
+	}
+	for i, dir := range roots {
+		info, present, err := managed.Exists(dir.path)
+		if err != nil {
+			return err
+		}
+		roots[i].info = info
+		// RemoveAll unlinks a final symlink. For configuration protect both
+		// the link itself and the directory containing the user's files.
+		if present && dir.protected && info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Stat(dir.path)
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if target != nil {
+				roots = append(roots, root{path: dir.path, protected: true, info: target})
+			}
+		}
+	}
+	for i, dir := range roots {
+		path, current := dir.path, dir.info
+		if current == nil && !dir.protected {
+			continue
+		}
+		for {
+			for j, other := range roots {
+				if i == j || (!dir.protected && !other.protected) {
+					continue
+				}
+				if os.SameFile(current, other.info) {
+					return fmt.Errorf("Cannot purge because Selfishell paths overlap: %s and %s. To restore configuration only, run 'selfishell uninstall --restore'.", dir.path, other.path)
+				}
+			}
+			// A prior uninstall may have removed the empty config directory
+			// but left restored files in XDG_CONFIG_HOME. Check that parent too.
+			if current == nil || !current.IsDir() {
+				path = managed.RawParent(path)
+			} else {
+				// Let the filesystem resolve symlinks and .. in XDG paths.
+				path += "/.."
+			}
+			parent, err := os.Stat(path)
+			if current == nil && os.IsNotExist(err) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			if os.SameFile(current, parent) {
+				break
+			}
+			current = parent
+		}
+	}
 	return nil
 }
+
 func purgeFiles(c CLI, paths managed.Paths) error {
-	if err := preflightPurge(c.Root); err != nil {
+	if err := preflightPurge(c.Root, paths); err != nil {
 		return err
 	}
 	keepBackups, err := backupInventory(paths)
