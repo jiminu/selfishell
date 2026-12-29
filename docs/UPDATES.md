@@ -79,6 +79,10 @@ Tree-sitter parsers install on first opening their filetype. Selfishell updates
 installed parsers once after verifying the Neovim plugins. If you run
 `:Lazy sync` manually, run `:TSUpdate` afterward to update the parsers.
 
+During install and update, Selfishell starts headless Neovim without the
+caller's `NVIM_APPNAME` and `VIMINIT` so it loads the managed `nvim` profile.
+This does not change how you start Neovim in your shell.
+
 Neovim synchronization can remove plugin checkouts no longer used by its
 configuration. Before cleanup, Selfishell checks directories absent from the
 release's plugin manifest. A non-Git or unreadable checkout, local changes,

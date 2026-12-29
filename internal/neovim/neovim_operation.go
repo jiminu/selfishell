@@ -180,6 +180,8 @@ func (o Operation) Run(ctx context.Context, root, nvim, mise string, args ...str
 		name = mise
 		args = append([]string{"-C", root + "/config/shared", "exec", "--", nvim}, args...)
 	}
+	// Use the same nvim profile and init.lua as the managed paths we checked.
+	p = process.WithEnvironment(p, nil, "NVIM_APPNAME", "VIMINIT")
 	var log bytes.Buffer
 	p.Out, p.Err = &log, &log
 	code, err := p.Run(ctx, name, args...)
