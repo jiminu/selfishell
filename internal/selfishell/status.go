@@ -308,7 +308,14 @@ func (c CLI) status(args []string) int {
 	if recordIssues {
 		c.diagnosticHint("Review installation records and existing backups before reinstalling.", "")
 	}
-	if changedPaths {
+	if !configured && markerErr == nil {
+		c.sayDiagnostic("33", "WARN", "Selfishell setup is incomplete. The configured marker is missing.")
+		if !installHinted {
+			c.diagnosticHint("Review any changes before retrying setup.", "selfishell install")
+		}
+		result = 1
+	}
+	if changedPaths && configured {
 		c.diagnosticHint("Review changed configuration before synchronizing with:", "selfishell update --tools-only --skip-packages")
 	}
 	if configured {
