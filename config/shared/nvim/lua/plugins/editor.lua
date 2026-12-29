@@ -11,9 +11,9 @@ return {
   }),
 
   -- nvim-treesitter 1.0+ does not support lazy-loading.
+  -- Selfishell updates parsers after plugin sync. A :TSUpdate build hook can race with it.
   plugin("nvim-treesitter/nvim-treesitter", {
     lazy = false,
-    build = ":TSUpdate",
     config = function()
       require("nvim-treesitter").setup({
         install_dir = vim.fn.stdpath("data") .. "/site",
