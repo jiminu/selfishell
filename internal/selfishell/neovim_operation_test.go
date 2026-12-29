@@ -256,6 +256,28 @@ func TestNeovimParserFailureWarns(t *testing.T) {
 	}
 }
 
+func TestManagedNeovimIgnoresCallerProfile(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	op, _, _, home := dependencyFixture(t, &env)
+	root := home + "/release"
+	testutil.WriteTestFile(t, root+"/config/shared/mise.toml", "[tools]\n", 0600)
+	op.Process.Env = env.With(map[string]string{
+		"NVIM_APPNAME": "other", "VIMINIT": "source personal.vim",
+	}, "WSL_DISTRO_NAME")
+	nvim, mise := home+"/bin/nvim", home+"/bin/mise"
+	testutil.WriteTestFile(t, nvim, `#!/bin/sh
+printf '%s|%s|%s' "${NVIM_APPNAME+set}" "${VIMINIT+set}" "$XDG_DATA_HOME"
+`, 0755)
+	testutil.WriteTestFile(t, mise, "#!/bin/sh\nshift 4\nexec \"$@\"\n", 0755)
+	for _, runner := range []string{"", mise} {
+		got, err := op.neovim().Run(context.Background(), root, nvim, runner, "--headless", "+qa")
+		if err != nil || got != "||"+home+"/data" {
+			t.Errorf("runner=%q: child environment %q, error %v", runner, got, err)
+		}
+	}
+}
+
 func TestNeovimUsesManagedMiseResolutionAndExec(t *testing.T) {
 	t.Parallel()
 	var env process.Environment
