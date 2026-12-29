@@ -46,6 +46,11 @@ Diagnostics do not check the network or change Selfishell configuration,
 state, or tools. They list installed mise tools with `mise ls`, which can
 update mise's own cache and tracking metadata.
 
+If installation records exist but the `configured` marker is missing, `status`
+reports incomplete setup and exits with code 1 even if every recorded path is
+intact. Review any reported changes and backups, resolve the installation
+error, then retry `selfishell install`. Tools-only updates require completed setup.
+
 After completed setup, `status` also reports missing installation records for
 configuration required on the current platform, including Ghostty when enabled.
 Keep existing backups and review the reported records before reinstalling.

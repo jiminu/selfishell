@@ -147,6 +147,30 @@ func TestStatusDetectsMissingInstallationRecordForSelectedPlatform(t *testing.T)
 	}
 }
 
+func TestStatusReportsIncompleteSetupWithoutMarker(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	root, paths := compactDiagnosticFixture(t, &env, "ubuntu", false)
+	if err := os.Remove(paths.State + "/configured"); err != nil {
+		t.Fatal(err)
+	}
+	for _, changed := range []bool{false, true} {
+		if changed {
+			blockWrite(t, paths.Config+"/vim/vimrc", []byte("personal"))
+		}
+		before := pathSnapshot(t, env.Get("HOME"))
+		code, out, stderr := blockRun(t, env, root, "", "status")
+		if code != 1 || stderr != "" || !strings.Contains(out, "incomplete") ||
+			strings.Count(out, "selfishell install") != 1 || strings.Contains(out, "update --tools-only") ||
+			strings.Contains(out, "[CHANGED]") != changed || strings.Contains(out, "Tools:") {
+			t.Fatalf("changed=%v: code=%d out=%q errors=%q", changed, code, out, stderr)
+		}
+		if pathSnapshot(t, env.Get("HOME")) != before {
+			t.Fatal("status changed the incomplete installation")
+		}
+	}
+}
+
 func TestDiagnosticsRequireRegularConfiguredMarker(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"directory", "symlink", "dangling", "fifo"} {
