@@ -544,7 +544,7 @@ func TestPurgeRechecksCLILinkBeforeRemoval(t *testing.T) {
 	os.MkdirAll(bin, 0700)
 	link := bin + "/selfishell"
 	os.Symlink(share+"/current/bin/selfishell", link)
-	if e := preflightPurge(release); e != nil {
+	if e := preflightPurge(release, paths); e != nil {
 		t.Fatal(e)
 	}
 	os.Remove(link)
