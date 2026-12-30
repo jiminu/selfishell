@@ -672,6 +672,25 @@ func TestSavedDeclinedGhosttyChoiceStaysUntilGhosttyOption(t *testing.T) {
 		t.Fatal("Ghostty block missing")
 	}
 }
+
+func TestZshenvNoninteractiveStatus(t *testing.T) {
+	t.Parallel()
+	var env process.Environment
+	root, home, _ := blockHome(t, &env, "ubuntu")
+	blockOK(t, env, root, "install", "--skip-packages", "--yes")
+
+	// Skip global startup files but let Zsh load the installed ~/.zshenv.
+	out, err := runNativeZsh(home, "/usr/bin:/bin", "-dc", `print -r -- "$?"`)
+	if err != nil || strings.TrimSpace(string(out)) != "0" {
+		t.Errorf("initial Zsh status: got %q (%v), want 0", out, err)
+	}
+	script := filepath.Join(home, "hook.zsh")
+	blockWrite(t, script, []byte("# No commands yet.\n"))
+	if out, err := runNativeZsh(home, "/usr/bin:/bin", "-d", script); err != nil {
+		t.Errorf("comment-only script: %v: %s", err, out)
+	}
+}
+
 func TestZprofileActivatesPrivateMise(t *testing.T) {
 	t.Parallel()
 	var env process.Environment
