@@ -20,9 +20,14 @@ including plain output in CI and how tool failures appear.
 
 ## Files Selfishell manages
 
-Managed defaults live under `~/.config/selfishell`. `selfishell install`
-connects them to these locations; paths under `~/.config` follow
-`XDG_CONFIG_HOME`:
+Managed defaults live under `~/.config/selfishell`. Paths under `~/.config`
+follow `XDG_CONFIG_HOME`. If you use a custom directory, export
+`XDG_CONFIG_HOME` in the parent environment or in `~/.zshenv` outside the
+Selfishell block. Use the same value during installation and in new shells.
+The [Zsh loader](#zsh-integration) runs at the top of `~/.zshrc`, before
+any export later in that file.
+
+`selfishell install` manages the following paths.
 
 | Path | Change | Existing content |
 | --- | --- | --- |
@@ -44,7 +49,8 @@ a dotfiles tool, stops installation before any change. See
 
 Tools install separately: the pinned mise binary at `~/.local/bin/mise`, Zsh
 plugin checkouts under `${XDG_DATA_HOME:-$HOME/.local/share}/selfishell/zsh-plugins`,
-and mise tools and Neovim plugins under `~/.local/share`.
+and mise tools and Neovim plugins under `~/.local/share`. If you customize
+`XDG_DATA_HOME`, export it before `~/.zshrc` runs so Zsh can find the plugins.
 
 ## Reinstallation
 

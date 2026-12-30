@@ -138,6 +138,14 @@ edited or whose commit moved. An edited Neovim plugin checkout stops them instea
 will not check out over local changes: remove that plugin's directory under
 `${XDG_DATA_HOME:-$HOME/.local/share}/nvim/lazy`, then retry.
 
+## New Zsh sessions start without Selfishell
+
+If you set `XDG_CONFIG_HOME` only in `~/.zshrc`, the Selfishell block at
+the top of that file looks for the configuration before the export runs.
+Move the export to `~/.zshenv` outside the Selfishell block, keeping the
+[directory used during installation](INSTALLATION.md#files-selfishell-manages).
+Open a new terminal to verify the change.
+
 ## Stale Shell Tool Initialization
 
 Interactive startup caches fzf, zoxide, and Starship initialization under
