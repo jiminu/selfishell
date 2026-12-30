@@ -382,6 +382,30 @@ func TestNativeBootstrapExactAndDefault(t *testing.T) {
 	requireLink(t, filepath.Join(f.share, "current"), "releases/"+nativeArchiveVersion)
 }
 
+func TestNativeBootstrapPrefixTrailingSlashes(t *testing.T) {
+	t.Parallel()
+	f := newBootstrapFixture(t, nativeArchiveVersion)
+	target := filepath.Join(f.share, "current/bin/selfishell")
+	requireOK(t, f.run(t, "--version", nativeArchiveVersion))
+	requireOK(t, f.run(t, "--prefix", f.prefix+"///", "--version", nativeArchiveVersion))
+	requireLink(t, f.cli, target)
+
+	// Older installers kept the trailing slash in the CLI link target.
+	legacy := f.prefix + "//share/selfishell/current/bin/selfishell"
+	mustFS(t, os.Remove(f.cli))
+	mustFS(t, os.Symlink(legacy, f.cli))
+	requireOK(t, f.run(t, "--version", nativeArchiveVersion))
+	requireLink(t, f.cli, target)
+
+	// Only the extra prefix separators may differ, even for a dangling link.
+	for _, foreign := range []string{f.share + "//current/bin/selfishell", legacy + "\n"} {
+		mustFS(t, os.Remove(f.cli))
+		mustFS(t, os.Symlink(foreign, f.cli))
+		requireExit(t, f.run(t, "--version", nativeArchiveVersion), 1)
+		requireLink(t, f.cli, foreign)
+	}
+}
+
 func TestNativeBootstrapMetadataAndPolicy(t *testing.T) {
 	t.Parallel()
 	t.Run("latest prerelease", func(t *testing.T) {

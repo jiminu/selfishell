@@ -306,10 +306,21 @@ bootstrap_validate_release_link() {
 bootstrap_validate_cli_link() {
   local link_path="$1"
   local expected_target="$2"
+  local prefix="$3"
+  local target normalized
 
   bootstrap_validate_link_path "$link_path" || return 1
-  if [[ -L "$link_path" && "$(readlink "$link_path")" != "$expected_target" ]]; then
-    bootstrap_error "Refusing to replace $link_path, which points to $(readlink "$link_path"); remove it to install."
+  [[ -L "$link_path" ]] || return 0
+  # Keep any trailing newlines in the target through command substitution.
+  target="$(readlink -n "$link_path" && printf .)" || return 1
+  target="${target%.}"
+  # Older installers kept trailing prefix slashes. Match only that boundary.
+  normalized="$target"
+  while [[ "$normalized" == "$prefix//"* ]]; do
+    normalized="$prefix${normalized#"$prefix/"}"
+  done
+  if [[ "$normalized" != "$expected_target" ]]; then
+    bootstrap_error "Refusing to replace $link_path, which points to $target; remove it to install."
     return 1
   fi
 }
@@ -462,6 +473,10 @@ main() {
     bootstrap_error "--prefix must be an absolute path: $prefix"
     return 2
   }
+  # Both paths below supply their own leading slash, including for --prefix /.
+  while [[ "$prefix" == */ ]]; do
+    prefix="${prefix%/}"
+  done
   if [[ "$setup" != "1" ]] && [[ "$assume_yes" == "1" || "$skip_packages" == "1" ]]; then
     printf 'selfishell installer: warning: --yes and --skip-packages apply only with --setup; ignoring them.\n' >&2
   fi
@@ -513,7 +528,7 @@ main() {
   bin_dir="$prefix/bin"
   bootstrap_validate_release_link "$share_dir/current"
   bootstrap_validate_release_link "$share_dir/previous"
-  bootstrap_validate_cli_link "$bin_dir/selfishell" "$share_dir/current/bin/selfishell"
+  bootstrap_validate_cli_link "$bin_dir/selfishell" "$share_dir/current/bin/selfishell" "$prefix"
   if ! bootstrap_sfs_link_is_ours "$bin_dir/sfs"; then
     printf '%sLeaving %s in place; it is not the Selfishell sfs link.%s\n' \
       "$SELFISHELL_COLOR_YELLOW" "$bin_dir/sfs" "$SELFISHELL_COLOR_RESET"
