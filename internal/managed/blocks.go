@@ -35,7 +35,9 @@ fi`
 		label = "Selfishell zshenv"
 		body = `skip_global_compinit=1
 # Pin emacs before system zshrc binds keys; an inherited EDITOR=nvim selects viins.
-[[ -o interactive ]] && bindkey -e`
+if [[ -o interactive ]]; then
+  bindkey -e
+fi`
 	case "user-ghostty":
 		label = "Selfishell ghostty"
 		body = "config-file = " + config + `/ghostty/config.ghostty
